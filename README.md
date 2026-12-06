@@ -1,4 +1,6 @@
-# charcutaria XOTVS
+# XOTVS, a criptomoeda da charcutaria OTVS
+
+*Salame, salsicha ou linguiça graúdas e de qualidade é sempre com a XOTVS! Embuta tudo na charcutaria OTVS!*
 
 > **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para domingo,
 > 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
@@ -14,7 +16,7 @@
 > Defeitos: abra uma issue; falha de segurança: issue marcada `seguranca`, sem detalhes de
 > exploração.
 
-Uma criptomoeda pequena e legível: blockchain própria escrita em X-Polio, com prova de
+A XOTVS é a criptomoeda da charcutaria OTVS: pequena e legível, com blockchain própria escrita em X-Polio, com prova de
 esforço (SHA-256), transações UTXO com assinatura híbrida pós-quântica (ML-DSA-65+Ed25519),
 dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 

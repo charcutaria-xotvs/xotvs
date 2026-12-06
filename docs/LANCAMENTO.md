@@ -1,4 +1,4 @@
-# Lançamento da rede comunidade da charcutaria XOTVS
+# Lançamento da rede comunidade da XOTVS, a criptomoeda da charcutaria OTVS
 
 A rede comunidade é a rede de uso: nasce uma vez e não é reiniciada. A rede de teste
 (`teste-1`) termina no lançamento.

@@ -1,4 +1,4 @@
-# Protocolo da charcutaria XOTVS (versão 2)
+# Protocolo da XOTVS, a criptomoeda da charcutaria OTVS (versão 2)
 
 Especificação do formato e das regras. O código (`nucleo.prw`) segue este documento; se os
 dois divergirem, o documento vale e o código está errado.

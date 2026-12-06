@@ -1,10 +1,10 @@
-# charcutaria XOTVS: mineração, carteira e operação de um nó
+# XOTVS, a criptomoeda da charcutaria OTVS: mineração, carteira e operação de um nó
 
 **Versão do documento:** dezembro de 2026, protocolo 2, rede de teste `teste-1` e rede comunidade (a partir do bloco 980 050 do Bitcoin), X-Polio 6.1.0.
 
 ## Resumo
 
-A charcutaria XOTVS é uma criptomoeda pequena, escrita em X-Polio para ser lida de ponta a
+A XOTVS é a criptomoeda da charcutaria OTVS: pequena, escrita em X-Polio para ser lida de ponta a
 ponta: uma blockchain própria, com prova de esforço sobre SHA-256, transações no modelo UTXO
 assinadas com um esquema híbrido pós-quântico (ML-DSA-65+Ed25519), dificuldade reajustada a
 cada 30 blocos, emissão limitada e nós que conversam por HTTP/JSON. Este documento explica

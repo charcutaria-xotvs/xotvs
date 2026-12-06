@@ -5,7 +5,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
-<title>charcutaria XOTVS · carteira</title>
+<title>charcutaria OTVS · carteira XOTVS</title>
 <style>
   :root { --fundo:#f7f4ef; --tinta:#2b2420; --suave:#6f645c; --linha:#e2dbd1; --marca:#8c2f1f; --cartao:#fff; --ok:#2f6b3a; }
   @media (prefers-color-scheme: dark) {
@@ -18,6 +18,7 @@
   h1 span { color:var(--marca); }
   h2 { font-size:17px; margin:0 0 10px; }
   .sub { color:var(--suave); margin:4px 0 0; }
+  .slogan { color:var(--marca); font-style:italic; margin:6px 0 0; }
   section { background:var(--cartao); border:1px solid var(--linha); border-radius:10px; padding:16px 18px; margin-top:16px; }
   .saldo { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
   .saldo small { color:var(--suave); display:block; }
@@ -42,8 +43,9 @@
 </head>
 <body>
 <main>
-  <h1>charcutaria <span>XOTVS</span></h1>
-  <p class="sub">Carteira <b id="nome">…</b> · rede <code id="rede">…</code> · altura <span id="altura">…</span></p>
+  <h1>charcutaria <span>OTVS</span></h1>
+  <p class="slogan">Salame, salsicha ou linguiça graúdas e de qualidade é sempre com a XOTVS! Embuta tudo na charcutaria OTVS!</p>
+  <p class="sub">Carteira XOTVS <b id="nome">…</b> · rede <code id="rede">…</code> · altura <span id="altura">…</span></p>
   <p id="msg" role="status"></p>
 
   <section id="s-criar" hidden>

@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>charcutaria XOTVS · explorador</title>
+<title>charcutaria OTVS · explorador XOTVS</title>
 <style>
   :root { --fundo:#f7f4ef; --tinta:#2b2420; --suave:#6f645c; --linha:#e2dbd1; --marca:#8c2f1f; --cartao:#fff; }
   @media (prefers-color-scheme: dark) {
@@ -18,6 +18,7 @@
   h1 span { color:var(--marca); }
   h2 { font-size:17px; margin:32px 0 10px; }
   .sub { color:var(--suave); margin:4px 0 0; }
+  .slogan { color:var(--marca); font-style:italic; margin:6px 0 0; }
   .aviso { margin-top:14px; padding:10px 14px; border-left:3px solid var(--marca); background:var(--cartao); color:var(--suave); }
   .cartoes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-top:20px; }
   .cartao { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; }
@@ -45,9 +46,10 @@
 </head>
 <body>
 <header>
-  <h1>charcutaria <span>XOTVS</span></h1>
-  <p class="sub">Explorador da rede <code id="rede">…</code> · nó <code id="versao">…</code></p>
-  <p class="aviso" id="aviso">Criptomoeda pequena, de código aberto (AGPLv3).</p>
+  <h1>charcutaria <span>OTVS</span></h1>
+  <p class="slogan">Salame, salsicha ou linguiça graúdas e de qualidade é sempre com a XOTVS! Embuta tudo na charcutaria OTVS!</p>
+  <p class="sub">Explorador da rede XOTVS <code id="rede">…</code> · nó <code id="versao">…</code></p>
+  <p class="aviso" id="aviso">XOTVS, a criptomoeda da charcutaria OTVS: pequena, de código aberto (AGPLv3).</p>
   <div class="cartoes">
     <div class="cartao"><small>Altura</small><b id="c-altura">…</b></div>
     <div class="cartao"><small>Dificuldade</small><b id="c-bits">…</b></div>
@@ -88,7 +90,7 @@
 </main>
 <footer>
   Código, protocolo e guia para minerar e montar um nó:
-  <a id="repo" href="https://github.com/charcutaria-xotvs/xotvs">repositório da charcutaria XOTVS</a>.
+  <a id="repo" href="https://github.com/charcutaria-xotvs/xotvs">repositório da charcutaria OTVS</a>.
 </footer>
 <script>
 "use strict";
@@ -124,8 +126,8 @@ async function atualiza() {
     const [st, sup] = await Promise.all([json("/status"), json("/supply")]);
     $("rede").textContent = st.rede;
     $("aviso").textContent = st.rede.startsWith("teste")
-      ? "Criptomoeda pequena, de código aberto (AGPLv3). Rede de teste: as moedas não têm valor e a cadeia termina no lançamento da rede comunidade."
-      : "Criptomoeda pequena, de código aberto (AGPLv3), sem auditoria externa: use entre amigos, com valores pequenos. Pagamento firme com 6 confirmações.";
+      ? "XOTVS, a criptomoeda da charcutaria OTVS: pequena, de código aberto (AGPLv3). Rede de teste: as moedas não têm valor e a cadeia termina no lançamento da rede comunidade."
+      : "XOTVS, a criptomoeda da charcutaria OTVS: pequena, de código aberto (AGPLv3), sem auditoria externa: use entre amigos, com valores pequenos. Pagamento firme com 6 confirmações.";
     $("versao").textContent = st.versao;
     $("c-altura").textContent = st.altura.toLocaleString("pt-BR");
     $("c-bits").textContent = st.bits + " bits" + (st.proximos_bits !== st.bits ? " → " + st.proximos_bits : "");
