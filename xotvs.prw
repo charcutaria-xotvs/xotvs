@@ -1,0 +1,517 @@
+// Copyright (C) 2026 charcutaria XOTVS. Licenca AGPL-3.0-or-later: ver LICENSE.
+// charcutaria XOTVS - no da rede. Rotas REST so leem o banco ou enfileiram; um unico job
+// (U_XoJob) aplica a fila, propaga, mantem os peers, sincroniza e minera.
+// Uso: XOTVS_CONFIG=no.json advplc run xotvs.prw --db-path no.db
+#include "cadeia.prw"
+
+#define XO_VERSAO    "2.0.0"
+#define XO_MAX_PEERS 64
+#define XO_MAX_FILA  2000
+#define XO_CICLO     60      // segundos entre manutencoes; XOTVS_CICLO muda (testes)
+#define XO_FALHAS    30
+#define XO_LIMITE    100     // escritas por IP publico a cada 10 s
+
+User Function Xotvs()
+    Local cCfg := GetEnv("XOTVS_CONFIG")
+    Local oCfg := LeConfig(cCfg)
+    Local oRest := Nil
+    Local cEu := ""
+    Local nI := Nil
+    If oCfg == Nil
+        UserException("XOTVS_CONFIG ausente ou invalido: " + cCfg)
+    EndIf
+    If !Empty(U_XoBancoInicia())
+        UserException("XOTVS_REDE desconhecida ou banco criado para outra rede; use outro --db-path")
+    EndIf
+    cEu := oCfg["eu"]
+    For nI := 1 To Len(oCfg["peers"])
+        If U_XoPeerOk(oCfg["peers"][nI]) .And. oCfg["peers"][nI] != cEu
+            TCSqlExec("INSERT OR IGNORE INTO peers (endereco) VALUES ('" + oCfg["peers"][nI] + "')")
+        EndIf
+    Next
+    StartJob("U_XoJob", "", .F., cCfg)
+    If Empty(cEu)
+        cEu := "(sem endereco publico)"
+    EndIf
+    ConOut("charcutaria XOTVS: no " + cEu + ", rede " + U_XoRede()[1] + ", altura " + cValToChar(U_XoTopo()[1]))
+    oRest := WSRestServer():New("xotvs", XO_VERSAO)
+    oRest:Serve(oCfg["porta"])
+    // Serve so retorna se nao conseguiu escutar (ex.: porta ocupada): o erro encerra o
+    // processo, job incluido (X-Polio 6.1.0+), e o systemd religa.
+    UserException("servidor REST nao subiu na porta " + cValToChar(oCfg["porta"]))
+Return
+
+// ---------------------------------------------------------------- rotas
+
+// Explorador e pagina da rede (explorador.html, na pasta do no).
+@Get("/")
+User Function XoRInicio(oParam)
+Return { "__RAW_HTTP__", "text/html; charset=utf-8", MemoRead("explorador.html") }
+
+@Get("/status")
+User Function XoRStatus(oParam)
+    Local aTopo := U_XoTopo()
+    Local aB := U_XoBlocoNaAltura(aTopo[1])
+    Local jRet := JsonObject():New()
+    jRet["rede"] := U_XoRede()[1]
+    jRet["versao"] := XO_VERSAO
+    jRet["altura"] := aTopo[1]
+    jRet["hash"] := aTopo[2]
+    jRet["esforco"] := aTopo[3]
+    jRet["bits"] := aB[B_DIF]
+    jRet["proximos_bits"] := U_XoBitsPara(aB)
+    jRet["recompensa"] := U_XoRecompensa(aTopo[1] + 1)
+    jRet["peers"] := Conta("peers")
+    jRet["mempool"] := Conta("mempool")
+    jRet["fila"] := Conta("fila")
+Return jRet
+
+@Get("/blocos")
+User Function XoRBlocos(oParam)
+    Local jRet := JsonObject():New()
+    Local cDesde := oParam:DESDE
+    Local nDesde := 0
+    If ValType(cDesde) == "C" .And. U_XoCharsetOk(cDesde)
+        nDesde := Val(cDesde)
+    EndIf
+    jRet["blocos"] := Junta(U_XoBlocosDesde(nDesde, 50))
+Return jRet
+
+@Get("/bloco/{altura}")
+User Function XoRBlocoAltura(oParam)
+    Local jRet := JsonObject():New()
+    Local cAlt := oParam:ALTURA
+    Local aB := Nil
+    If ValType(cAlt) == "C" .And. U_XoCharsetOk(cAlt)
+        aB := U_XoBlocoNaAltura(Val(cAlt))
+    EndIf
+    If aB == Nil
+        jRet["erro"] := "altura"
+        Return jRet
+    EndIf
+    jRet["altura"] := aB[B_ALT]
+    jRet["hash"] := U_XoBlocoHash(aB)
+    jRet["bloco"] := U_XoBlocoTexto(aB)
+Return jRet
+
+@Post("/bloco")
+User Function XoRBloco(oParam)
+    If Limitado(IpPublico())
+        Return Recusa("limite")
+    EndIf
+Return Enfileira("bloco", oParam:BLOCO, oParam:ORIGEM)
+
+@Post("/tx")
+User Function XoRTx(oParam)
+    If Limitado(IpPublico())
+        Return Recusa("limite")
+    EndIf
+Return Enfileira("tx", oParam:TX, oParam:ORIGEM)
+
+// Com "ocultar_privados": true no config, a lista nao revela enderecos de rede interna
+// (no publico com nos internos atras dele).
+@Get("/peers")
+User Function XoRPeers(oParam)
+    Local jRet := JsonObject():New()
+    Local oCfg := LeConfig(GetEnv("XOTVS_CONFIG"))
+    Local aP := ListaPeers()
+    Local aVer := {}
+    Local nI := Nil
+    For nI := 1 To Len(aP)
+        If oCfg == Nil .Or. oCfg["ocultar_privados"] != .T. .Or. !U_XoPeerPrivado(aP[nI])
+            aAdd(aVer, aP[nI])
+        EndIf
+    Next
+    jRet["peers"] := Junta(aVer)
+Return jRet
+
+// O peer anunciado entra na fila; o job confere se responde e e da mesma rede.
+@Post("/peers")
+User Function XoRNovoPeer(oParam)
+    Local jRet := JsonObject():New()
+    If Limitado(IpPublico())
+        Return Recusa("limite")
+    EndIf
+    If !U_XoPeerOk(oParam:PEER)
+        jRet["ok"] := .F.
+        jRet["erro"] := "peer"
+        Return jRet
+    EndIf
+Return Enfileira("peer", oParam:PEER, "")
+
+@Get("/utxos/{endereco}")
+User Function XoRUtxos(oParam)
+    Local jRet := JsonObject():New()
+    Local aU := U_XoUtxosDe(oParam:ENDERECO)
+    Local aT := {}
+    Local nI := Nil
+    For nI := 1 To Len(aU)
+        aAdd(aT, aU[nI][1] + ":" + Num(aU[nI][2]) + ":" + Num(aU[nI][3]))
+    Next
+    jRet["utxos"] := Junta(aT)
+Return jRet
+
+// Emissao: todas as moedas emitidas circulam (nao ha reserva nem queima).
+@Get("/supply")
+User Function XoRSupply(oParam)
+    Local nAlt := U_XoTopo()[1]
+    Local jRet := JsonObject():New()
+    jRet["altura"] := nAlt
+    jRet["emitido_fatias"] := U_XoEmitido(nAlt)
+    jRet["maximo_fatias"] := U_XoEmitido(XO_HALVING * XO_ERAS)
+    jRet["circulante"] := U_XoXotvs(U_XoEmitido(nAlt))
+    jRet["total"] := U_XoXotvs(U_XoEmitido(nAlt))
+    jRet["maximo"] := U_XoXotvs(U_XoEmitido(XO_HALVING * XO_ERAS))
+Return jRet
+
+// Numero puro em XOTVS, como os agregadores pedem.
+@Get("/supply/circulante")
+User Function XoRCirculante(oParam)
+Return { "__RAW_HTTP__", "text/plain; charset=utf-8", U_XoXotvs(U_XoEmitido(U_XoTopo()[1])) }
+
+@Get("/supply/total")
+User Function XoRTotal(oParam)
+Return { "__RAW_HTTP__", "text/plain; charset=utf-8", U_XoXotvs(U_XoEmitido(U_XoTopo()[1])) }
+
+@Get("/supply/maximo")
+User Function XoRMaximo(oParam)
+Return { "__RAW_HTTP__", "text/plain; charset=utf-8", U_XoXotvs(U_XoEmitido(XO_HALVING * XO_ERAS)) }
+
+// ---------------------------------------------------------------- job
+
+// Unico escritor do estado da cadeia.
+User Function XoJob(cCfg)
+    Local oCfg := LeConfig(cCfg)
+    Local cEu := oCfg["eu"]
+    Local lMinerar := oCfg["minerar"] == .T.
+    Local cMinerador := oCfg["endereco_minerador"]
+    Local aCand := Nil
+    Local nNonce := 0
+    Local nAchou := -1
+    Local cTexto := ""
+    Local nUltima := Seconds()
+    Local nCiclo := Val(GetEnv("XOTVS_CICLO"))
+    If nCiclo <= 0
+        nCiclo := XO_CICLO
+    EndIf
+    FWHttpTimeout(10)
+    Manutencao(cEu)
+    While .T.
+        If !ProcessaFila(cEu) .And. !lMinerar
+            Sleep(200)
+        EndIf
+        // Seconds() volta a zero a meia-noite: a diferenca absoluta tambem dispara ai.
+        If Abs(Seconds() - nUltima) >= nCiclo
+            Manutencao(cEu)
+            nUltima := Seconds()
+        EndIf
+        If lMinerar
+            aCand := Candidato(cMinerador)
+            nAchou := U_XoMinera(aCand, nNonce, 10000)
+            nNonce += 10000
+            If nAchou >= 0
+                aCand[B_NONCE] := nAchou
+                cTexto := U_XoBlocoTexto(aCand)
+                If U_XoAceitaBloco(cTexto) == "aceito"
+                    ConOut("minerado bloco " + cValToChar(aCand[B_ALT]))
+                    U_XoPropaga("bloco", cTexto, "", cEu)
+                EndIf
+            EndIf
+        EndIf
+    EndDo
+Return
+
+// Repassa a todos os peers menos cExceto, um job por envio: peer lento nao trava o no.
+User Function XoPropaga(cTipo, cTexto, cExceto, cEu)
+    Local aPeers := ListaPeers()
+    Local nI := Nil
+    For nI := 1 To Len(aPeers)
+        If aPeers[nI] != cExceto
+            StartJob("U_XoEnvia", "", .F., aPeers[nI], cTipo, cTexto, cEu)
+        EndIf
+    Next
+Return
+
+User Function XoEnvia(cPeer, cTipo, cTexto, cEu)
+    FWHttpTimeout(10)
+    FWHttpPost(U_XoUrl(cPeer) + "/" + cTipo, '{"' + cTipo + '":"' + cTexto + '","origem":"' + cEu + '"}', "application/json")
+Return
+
+// Aplica ate 20 itens da fila. Devolve .T. se havia algo.
+Static Function ProcessaFila(cEu)
+    Local aR := TCSqlQuery("SELECT seq AS S, tipo AS T, texto AS X, origem AS O FROM fila ORDER BY seq LIMIT 20")
+    Local cRes := ""
+    Local nI := Nil
+    For nI := 1 To Len(aR)
+        TCSqlExec("DELETE FROM fila WHERE seq = " + cValToChar(aR[nI]["S"]))
+        If aR[nI]["T"] == "peer"
+            AdicionaPeer(aR[nI]["X"], cEu)
+            Loop
+        EndIf
+        If aR[nI]["T"] == "bloco"
+            cRes := U_XoAceitaBloco(aR[nI]["X"])
+            If cRes == "orfao" .And. !Empty(aR[nI]["O"])
+                BaixaDe(aR[nI]["O"])
+            EndIf
+        Else
+            cRes := U_XoAceitaTx(aR[nI]["X"])
+        EndIf
+        If cRes == "aceito"
+            U_XoPropaga(aR[nI]["T"], aR[nI]["X"], aR[nI]["O"], cEu)
+        EndIf
+    Next
+Return Len(aR) > 0
+
+// A cada ciclo: confere cada peer (esquece quem falha XO_FALHAS ciclos seguidos ou e de
+// outra rede), anuncia o proprio endereco, aprende os peers deles e baixa a cadeia do
+// que tiver mais esforco que a nossa.
+Static Function Manutencao(cEu)
+    Local aPeers := ListaPeers()
+    Local nMelhor := U_XoTopo()[3]
+    Local cMelhor := ""
+    Local oJ := Nil
+    Local aDeles := Nil
+    Local nI := Nil
+    Local nJ := Nil
+    For nI := 1 To Len(aPeers)
+        oJ := StatusDe(aPeers[nI])
+        If oJ == Nil
+            TCSqlExec("UPDATE peers SET falhas = falhas + 1 WHERE endereco = '" + aPeers[nI] + "'")
+            Loop
+        EndIf
+        TCSqlExec("UPDATE peers SET falhas = 0 WHERE endereco = '" + aPeers[nI] + "'")
+        If !Empty(cEu)
+            FWHttpPost(U_XoUrl(aPeers[nI]) + "/peers", '{"peer":"' + cEu + '"}', "application/json")
+        EndIf
+        If oJ["esforco"] > nMelhor
+            nMelhor := oJ["esforco"]
+            cMelhor := aPeers[nI]
+        EndIf
+        aDeles := PeersDe(aPeers[nI])
+        For nJ := 1 To Len(aDeles)
+            AdicionaPeer(aDeles[nJ], cEu)
+        Next
+    Next
+    TCSqlExec("DELETE FROM peers WHERE falhas >= " + Num(XO_FALHAS))
+    If !Empty(cMelhor)
+        BaixaDe(cMelhor)
+    EndIf
+Return
+
+// Status do peer se ele responde e e da mesma rede; senao Nil.
+Static Function StatusDe(cPeer)
+    Local oJ := JsonObject():New()
+    If FWHttpGet(U_XoUrl(cPeer) + "/status") != 200
+        Return Nil
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    If ValType(oJ["rede"]) != "C" .Or. oJ["rede"] != U_XoRede()[1] .Or. ValType(oJ["esforco"]) != "N"
+        Return Nil
+    EndIf
+Return oJ
+
+Static Function PeersDe(cPeer)
+    Local oJ := JsonObject():New()
+    If FWHttpGet(U_XoUrl(cPeer) + "/peers") != 200
+        Return {}
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    // Cada item passa por U_XoPeerOk em AdicionaPeer; aqui so o tamanho.
+    If ValType(oJ["peers"]) != "C" .Or. Empty(oJ["peers"]) .Or. Len(oJ["peers"]) > 10000
+        Return {}
+    EndIf
+Return StrTokArr2(oJ["peers"], ",", .T.)
+
+// Guarda cPeer se for valido, novo, nao for o proprio no, houver vaga e ele responder
+// como no da mesma rede.
+Static Function AdicionaPeer(cPeer, cEu)
+    If !U_XoPeerOk(cPeer) .Or. cPeer == cEu .Or. Conta("peers") >= XO_MAX_PEERS
+        Return .F.
+    EndIf
+    If Len(TCSqlQuery("SELECT endereco FROM peers WHERE endereco = '" + cPeer + "'")) > 0
+        Return .F.
+    EndIf
+    If StatusDe(cPeer) == Nil
+        Return .F.
+    EndIf
+    TCSqlExec("INSERT OR IGNORE INTO peers (endereco) VALUES ('" + cPeer + "')")
+Return .T.
+
+// Baixa e aplica a cadeia do peer a partir de 10 blocos abaixo do nosso topo; se nem
+// isso encaixa, recomeca UMA vez desde a genese. Resposta com alturas fora de sequencia
+// encerra, e ha um teto de requisicoes: um peer mentiroso nao prende o job.
+Static Function BaixaDe(cPeer)
+    Local nDesde := Max(0, U_XoTopo()[1] - 10)
+    Local lRecomecou := nDesde == 0
+    Local nReq := 0
+    Local aT := {}
+    Local cRes := ""
+    Local nI := Nil
+    While nReq < 200
+        nReq++
+        aT := BlocosDoPeer(cPeer, nDesde)
+        If Len(aT) == 0
+            Return
+        EndIf
+        cRes := ""
+        For nI := 1 To Len(aT)
+            If Val(Left(aT[nI], At("|", aT[nI]) - 1)) != nDesde + nI - 1
+                Return
+            EndIf
+            cRes := U_XoAceitaBloco(aT[nI])
+            If cRes == "orfao"
+                Exit
+            EndIf
+        Next
+        If cRes == "orfao"
+            If lRecomecou
+                Return
+            EndIf
+            lRecomecou := .T.
+            nDesde := 0
+        ElseIf Len(aT) < 50
+            Return
+        Else
+            nDesde += 50
+        EndIf
+    EndDo
+Return
+
+Static Function BlocosDoPeer(cPeer, nDesde)
+    Local oJ := JsonObject():New()
+    If FWHttpGet(U_XoUrl(cPeer) + "/blocos?desde=" + Num(nDesde)) != 200
+        Return {}
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    If ValType(oJ["blocos"]) != "C" .Or. Empty(oJ["blocos"])
+        Return {}
+    EndIf
+Return StrTokArr2(oJ["blocos"], ",", .T.)
+
+// Bloco candidato sobre o topo atual: coinbase + ate 100 txs da mempool.
+Static Function Candidato(cMinerador)
+    Local aTopo := U_XoTopo()
+    Local aAnt := U_XoBlocoNaAltura(aTopo[1])
+    Local aTxs := { U_XoCoinbase(aTopo[1] + 1, cMinerador) }
+    Local aMem := U_XoMempool(100)
+    Local nI := Nil
+    For nI := 1 To Len(aMem)
+        aAdd(aTxs, aMem[nI])
+    Next
+Return { aTopo[1] + 1, aTopo[2], U_XoTimestamp(aAnt), U_XoBitsPara(aAnt), U_XoRaizTx(aTxs), 0, aTxs }
+
+// ---------------------------------------------------------------- apoio
+
+// IP de quem pede segundo o Cloudflare (CF-Connecting-IP), ou "" se nao veio por ele: o
+// runtime nao expoe o endereco da conexao, entao so o trafego pelo Cloudflare e contado.
+Static Function IpPublico()
+    Local oH := oRest:getHeaderRequest()
+    If ValType(oH) $ "JO" .And. ValType(oH["Cf-Connecting-Ip"]) == "C"
+        Return oH["Cf-Connecting-Ip"]
+    EndIf
+Return ""
+
+// .T. se cIp (publico) ja fez XO_LIMITE escritas nesta janela de 10 s.
+// ponytail: contador em SQLite por janela; em memoria se virar gargalo
+Static Function Limitado(cIp)
+    Local nJanela := Int(Seconds() / 10)
+    Local aR := Nil
+    Local aG := Nil
+    Local nI := Nil
+    If Empty(cIp) .Or. Len(cIp) > 45
+        Return .F.
+    EndIf
+    For nI := 1 To Len(cIp)
+        If !(SubStr(cIp, nI, 1) $ "0123456789abcdefABCDEF.:")
+            Return .F.
+        EndIf
+    Next
+    If ":" $ cIp
+        // IPv6: quem pede costuma ter um /64 inteiro; conta pelo prefixo.
+        aG := StrTokArr2(Lower(cIp), ":", .T.)
+        cIp := ""
+        For nI := 1 To Min(4, Len(aG))
+            cIp += aG[nI] + ":"
+        Next
+    ElseIf U_XoPeerPrivado(cIp + ":0")
+        Return .F.
+    EndIf
+    TCSqlExec("CREATE TABLE IF NOT EXISTS limite (ip TEXT PRIMARY KEY, janela INTEGER, n INTEGER)")
+    TCSqlExec("INSERT INTO limite (ip, janela, n) VALUES ('" + cIp + "', " + Num(nJanela) + ", 1) " + ;
+        "ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN janela = " + Num(nJanela) + " THEN n + 1 ELSE 1 END, janela = " + Num(nJanela))
+    aR := TCSqlQuery("SELECT n AS N FROM limite WHERE ip = '" + cIp + "'")
+Return Len(aR) > 0 .And. Val(cValToChar(aR[1]["N"])) > XO_LIMITE
+
+Static Function Recusa(cErro)
+    Local jRet := JsonObject():New()
+    jRet["ok"] := .F.
+    jRet["erro"] := cErro
+Return jRet
+
+// Fila cheia devolve "ocupado": quem enviou tenta de novo depois.
+Static Function Enfileira(cTipo, cTexto, cOrigem)
+    Local jRet := JsonObject():New()
+    If ValType(cOrigem) != "C" .Or. !U_XoPeerOk(cOrigem)
+        cOrigem := ""
+    EndIf
+    // Endereco de peer tem ponto, fora do charset do protocolo: vale a regra do peer.
+    If cTipo == "peer"
+        If !U_XoPeerOk(cTexto)
+            jRet["ok"] := .F.
+            jRet["erro"] := "peer"
+            Return jRet
+        EndIf
+    ElseIf ValType(cTexto) != "C" .Or. !U_XoCharsetOk(cTexto)
+        jRet["ok"] := .F.
+        jRet["erro"] := "charset"
+        Return jRet
+    EndIf
+    If Conta("fila") >= XO_MAX_FILA
+        jRet["ok"] := .F.
+        jRet["erro"] := "ocupado"
+        Return jRet
+    EndIf
+    TCSqlExec("INSERT INTO fila (tipo, texto, origem) VALUES ('" + cTipo + "', '" + cTexto + "', '" + cOrigem + "')")
+    jRet["ok"] := .T.
+Return jRet
+
+// "eu" vazio: no sem endereco publico (atras de NAT); so busca, ninguem lhe envia.
+Static Function LeConfig(cArq)
+    Local oCfg := JsonObject():New()
+    Local cTexto := ""
+    If Empty(cArq)
+        Return Nil
+    EndIf
+    cTexto := MemoRead(cArq)
+    If Empty(cTexto)
+        Return Nil
+    EndIf
+    oCfg:FromJson(cTexto)
+    If ValType(oCfg["porta"]) != "N" .Or. ValType(oCfg["eu"]) != "C" .Or. ValType(oCfg["peers"]) != "A" ;
+            .Or. ValType(oCfg["endereco_minerador"]) != "C"
+        Return Nil
+    EndIf
+    If !Empty(oCfg["eu"]) .And. !U_XoPeerOk(oCfg["eu"])
+        Return Nil
+    EndIf
+Return oCfg
+
+Static Function ListaPeers()
+    Local aR := TCSqlQuery("SELECT endereco AS E FROM peers ORDER BY endereco")
+    Local aP := {}
+    Local nI := Nil
+    For nI := 1 To Len(aR)
+        aAdd(aP, aR[nI]["E"])
+    Next
+Return aP
+
+Static Function Conta(cTabela)
+Return Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM " + cTabela)[1]["N"]))
+
+Static Function Junta(aItens)
+    Local cRet := ""
+    Local nI := Nil
+    For nI := 1 To Len(aItens)
+        cRet += IfSep(nI, ",") + aItens[nI]
+    Next
+Return cRet

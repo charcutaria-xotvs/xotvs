@@ -1,0 +1,147 @@
+# Protocolo da charcutaria XOTVS (versão 2)
+
+Especificação do formato e das regras. O código (`nucleo.prw`) segue este documento; se os
+dois divergirem, o documento vale e o código está errado.
+
+## Constantes
+
+| Nome | Valor |
+|---|---|
+| Algoritmo de assinatura | `ML-DSA-65+Ed25519` (híbrido pós-quântico, fixo na rede) |
+| Unidade | 1 XOTVS = 10^8 fatias |
+| Recompensa por bloco | `5000000000 / 2^era` fatias (50 XOTVS na era 0), `era = altura div 525600`; zero a partir da era 33 |
+| Emissão máxima | soma de todas as coinbases: 52 559 949,942184 XOTVS (`GET /supply/maximo`) |
+| Dificuldade | `bits`: nº de bits `0` no início do hash (SHA-256 lido como número de 256 bits) |
+| Esforço de um bloco | `2 ^ bits` |
+| Txs por bloco | no máximo 500 além da coinbase |
+| Taxa de transação | nenhuma: entradas = saídas |
+
+## Redes
+
+| Rede | Id (`/status.rede`) | Reajuste | Alvo | Piso | Gênese |
+|---|---|---|---|---|---|
+| teste 1 | `teste-1` | a cada 30 blocos | 60 s por bloco | 20 bits | abaixo |
+| local (testes e laboratório) | `local-<bits>[-<janela>-<alvo>]` | opcional (`XOTVS_JANELA`, `XOTVS_ALVO`) | 60 s | 4 bits | `XOTVS_BITS` (padrão 12) |
+
+A rede vem de `XOTVS_REDE` (`teste`, o padrão, ou `local`). Nós de redes diferentes não se
+aceitam como peers. A rede principal ainda não foi lançada: terá gênese própria, anunciada
+antes, minerada a partir de um dado público do dia (ver `docs/LANCAMENTO.md`).
+
+## Reajuste de dificuldade
+
+O bloco de altura `h` exige `bits(h)`:
+
+- Se `h` não é múltiplo da janela `J`: os `bits` do bloco anterior.
+- Se é: `T = timestamp(h-1) - timestamp(h-J)` em segundos, contra `E = (J-1) x alvo`.
+  Partindo de `d = 0`: enquanto `d < 4` e `3T <= 2E`, soma 1 a `d` e divide `E` por 2;
+  enquanto `d > -4` e `2T >= 3E`, tira 1 de `d` e multiplica `E` por 2.
+  `bits(h) = min(52, max(piso, bits(h-1) + d))`.
+
+Os blocos `h-1` e `h-J` são os do ramo do próprio bloco (vale em ramos laterais).
+
+## Formato texto
+
+O mesmo texto serve para hash, armazenamento e transporte. Inteiros sem casas decimais
+(1 a 15 dígitos). Hashes e endereços: SHA-256 em hex minúsculo (64 caracteres).
+
+Caracteres permitidos: `0-9 A-Z a-z + / = : ; | ~`. Texto vindo de fora com qualquer outro
+caractere é rejeitado antes de tudo (código `charset`).
+
+### Transação
+
+```
+TX       = ENTRADAS | SAIDAS | ALTURA_CB
+ENTRADAS = txid:indice:chave_pub:assinatura ; ...     (vazio na coinbase)
+SAIDAS   = valor:endereco ; ...
+```
+
+- `ALTURA_CB` = altura do bloco na coinbase, `0` nas demais.
+- `indice` começa em 0 (posição da saída na tx de origem).
+- `chave_pub` = campo `public_key` (base64) da chave pública do X-Polio.
+- `endereco = SHA256("ML-DSA-65+Ed25519|" + chave_pub)`.
+- `id = SHA256("tx|" + (txid:indice;...) + "|" + SAIDAS + "|" + ALTURA_CB)` — sem chaves nem
+  assinaturas.
+- Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta.
+
+### Bloco
+
+```
+BLOCO     = CABECALHO ~ TX1 ~ TX2 ...
+CABECALHO = altura | anterior | timestamp | dificuldade | raiz_tx | nonce
+```
+
+- `timestamp` = `AAAAMMDDHHMMSS`, em UTC.
+- `raiz_tx = SHA256(SHA256(TX1);SHA256(TX2);...)` — sobre o texto **completo** de cada tx,
+  com chaves e assinaturas: trocar uma assinatura muda o hash do bloco.
+- Mineradores usam como timestamp o relógio (UTC), mas nunca menos que o do bloco anterior.
+- Um nó não aceita bloco com timestamp mais de 2 h à frente do seu relógio (`futuro`);
+  o mesmo bloco pode ser aceito depois.
+- `hash = SHA256(CABECALHO)` — nunca viaja, é sempre recalculado.
+
+### Gênese da rede de teste 1
+
+| Campo | Valor |
+|---|---|
+| altura | `0` |
+| anterior | `SHA256("charcutaria XOTVS \| rede de teste 1 \| 2026-12-06")` = `7b8f3668…6ec20ccd` |
+| timestamp | `20261206101348` |
+| bits | `24` |
+| raiz_tx | `SHA256("")` |
+| nonce | `17117994` |
+| hash | `000000b9074e1fe5908a075956cefa3a19b17d315735828564eafa318b440bbf` |
+| txs | nenhuma |
+
+## Validação
+
+O primeiro erro na ordem abaixo é o devolvido.
+
+**Transação** (não coinbase), contra o conjunto de saídas não gastas (UTXO):
+
+| Código | Regra |
+|---|---|
+| `coinbase` | não tem entradas |
+| `vazia` | não tem saídas |
+| `valor` | alguma saída com valor ≤ 0 |
+| `duplo` | a mesma saída gasta duas vezes |
+| `utxo` | entrada aponta para saída inexistente ou já gasta |
+| `endereco` | `SHA256(algoritmo + "\|" + chave_pub)` ≠ endereço da saída gasta |
+| `assinatura` | assinatura não confere com `id` |
+| `soma` | soma das entradas ≠ soma das saídas |
+
+**Bloco**, sobre o bloco anterior:
+
+| Código | Regra |
+|---|---|
+| `altura` | altura ≠ anterior + 1, ou `anterior` ≠ hash do bloco anterior |
+| `timestamp` | timestamp menor que o do anterior |
+| `dificuldade` | `bits` ≠ `bits(h)` do reajuste |
+| `esforco` | hash não começa com `bits` bits zero |
+| `tamanho` | mais de 500 txs além da coinbase |
+| `raiz` | `raiz_tx` não confere |
+| `coinbase` | primeira tx não é coinbase de exatamente a recompensa da altura com `ALTURA_CB` = altura, ou há outra coinbase |
+| `duplo` | duas txs do bloco gastam a mesma saída |
+| (erro da tx) | primeira tx inválida pelas regras acima; gastar saída criada no mesmo bloco → `utxo` |
+
+## Escolha de cadeia
+
+Vale a cadeia com maior esforço acumulado. Empate: fica a que chegou primeiro.
+
+## Rede entre nós
+
+HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
+
+| Rota | Faz |
+|---|---|
+| `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `peers`, `mempool`, `fila` |
+| `GET /blocos?desde=N` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula |
+| `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
+| `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens) |
+| `GET /peers`, `POST /peers` | lista; `{"peer": endereço}` entra na fila e é conferido antes de ser guardado |
+| `GET /utxos/{endereco}` | `txid:indice:valor`, separados por vírgula |
+| `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
+| `GET /` | explorador |
+
+A cada minuto cada nó confere seus peers (esquece quem falha 30 vezes seguidas ou é de outra
+rede), anuncia o próprio endereço, aprende os peers dos peers (até 64) e baixa a cadeia do
+que tiver mais esforço. Um nó sem endereço público (`"eu": ""`) não se anuncia e acompanha a
+rede só por essa sincronização. A mempool guarda até 5000 txs (`cheia`).

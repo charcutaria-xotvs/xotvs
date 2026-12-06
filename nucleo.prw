@@ -1,0 +1,507 @@
+// Copyright (C) 2026 charcutaria XOTVS. Licenca AGPL-3.0-or-later: ver LICENSE.
+// charcutaria XOTVS - nucleo puro: formato texto, hash, prova de esforco, assinatura e validacao.
+// Sem rede e sem banco. Protocolo em PROTOCOLO.md.
+
+#define XO_ALGORITMO   "ML-DSA-65+Ed25519"
+#define XO_RECOMPENSA  5000000000
+#define XO_HALVING     525600
+#define XO_ERAS        33
+#define XO_MAX_TXS     500
+// Rede de teste 1: reajuste a cada XO_JANELA blocos mirando XO_ALVO segundos por bloco.
+#define XO_JANELA      30
+#define XO_ALVO        60
+#define XO_BITS_MIN    20
+
+// tx      = { aEntradas, aSaidas, nAlturaCb }
+#define TX_ENT    1
+#define TX_SAI    2
+#define TX_ALT    3
+// entrada = { cTxid, nIndice, cChavePub, cAssinatura }
+#define E_TXID    1
+#define E_IDX     2
+#define E_CHAVE   3
+#define E_ASS     4
+// saida   = { nValor, cEndereco }
+#define S_VALOR   1
+#define S_END     2
+// bloco   = { nAltura, cAnterior, cTimestamp, nBits, cRaizTx, nNonce, aTxs }
+#define B_ALT     1
+#define B_ANT     2
+#define B_TS      3
+#define B_DIF     4
+#define B_RAIZ    5
+#define B_NONCE   6
+#define B_TXS     7
+
+// Genese da rede de teste 1; anterior = SHA256("charcutaria XOTVS | rede de teste 1 | 2026-12-06").
+#define XO_GENESE_ANT   "7b8f366833cddceceb7e4b34ddecbd0367effa84807f940dda9cb44e6ec20ccd"
+#define XO_GENESE_TS    "20261206101348"
+#define XO_GENESE_BITS  24
+#define XO_GENESE_NONCE 17117994
+
+// Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese }, ou Nil se XOTVS_REDE
+// nomeia rede desconhecida. "local" (testes e laboratorio): XOTVS_BITS (padrao 12) na
+// genese; sem reajuste, ou reajuste a cada XOTVS_JANELA blocos mirando XOTVS_ALVO
+// segundos (padrao 60) com piso de 4 bits.
+User Function XoRede()
+    Local cRede := AllTrim(GetEnv("XOTVS_REDE"))
+    Local nBits := 0
+    Local nJanela := 0
+    Local nAlvo := 0
+    If cRede == "local"
+        nBits := Val(GetEnv("XOTVS_BITS"))
+        If nBits <= 0
+            nBits := 12
+        EndIf
+        nJanela := Val(GetEnv("XOTVS_JANELA"))
+        nAlvo := Val(GetEnv("XOTVS_ALVO"))
+        If nAlvo <= 0
+            nAlvo := 60
+        EndIf
+        If nJanela <= 0
+            Return { "local-" + Num(nBits), 0, 0, nBits, { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} } }
+        EndIf
+        Return { "local-" + Num(nBits) + "-" + Num(nJanela) + "-" + Num(nAlvo), nJanela, nAlvo, 4, ;
+            { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} } }
+    EndIf
+    If !Empty(cRede) .And. cRede != "teste"
+        Return Nil
+    EndIf
+Return { "teste-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
+    { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} } }
+
+// Esforco de um bloco com nBits: 2^nBits hashes em media.
+// ponytail: soma em float64, exata ate ~2^53 de esforco acumulado (sobra para CPU)
+User Function XoEsforco(nBits)
+Return 2 ^ nBits
+
+// Novo nBits apos uma janela que levou nSeg segundos contra nEsperado: +1 ou -1 bit a
+// cada fator 2 de diferenca (faixa morta entre 2/3 e 3/2), no maximo 4 bits por janela,
+// nunca abaixo de nMin nem acima de 52.
+User Function XoRetarget(nBits, nSeg, nEsperado, nMin)
+    Local nD := 0
+    Local nE := nEsperado
+    nSeg := Max(0, nSeg)
+    While nD < 4 .And. nSeg * 3 <= nE * 2
+        nD++
+        nE := nE / 2
+    EndDo
+    While nD > -4 .And. nSeg * 2 >= nE * 3
+        nD--
+        nE := nE * 2
+    EndDo
+Return Min(52, Max(nMin, nBits + nD))
+
+// Segundos desde 1970-01-01 de um timestamp AAAAMMDDHHMMSS (UTC).
+User Function XoSegundos(cTs)
+    Local nA := Val(SubStr(cTs, 1, 4))
+    Local nM := Val(SubStr(cTs, 5, 2))
+    Local nDia := Val(SubStr(cTs, 7, 2))
+    Local nEra := 0
+    Local nAe := 0
+    Local nDe := 0
+    If nM <= 2
+        nA--
+    EndIf
+    nEra := Int(nA / 400)
+    nAe := nA - nEra * 400
+    nDe := nAe * 365 + Int(nAe / 4) - Int(nAe / 100) + Int((153 * Mod(nM + 9, 12) + 2) / 5) + nDia - 1
+Return (nEra * 146097 + nDe - 719468) * 86400 + Val(SubStr(cTs, 9, 2)) * 3600 + Val(SubStr(cTs, 11, 2)) * 60 + Val(SubStr(cTs, 13, 2))
+
+// Relogio em UTC, AAAAMMDDHHMMSS. Exato com TZ=UTC; com fuso local em horario de verao
+// sai 1 hora adiantado (LocalToUTC usa o fuso padrao).
+User Function XoAgoraUTC()
+    Local cTs := FWTimeStamp(4)
+    Local aU := LocalToUTC(Left(cTs, 8), SubStr(cTs, 9, 2) + ":" + SubStr(cTs, 11, 2) + ":" + SubStr(cTs, 13, 2))
+    If Empty(aU[1])
+        Return cTs
+    EndIf
+Return aU[1] + StrTran(aU[2], ":", "")
+
+// Recompensa da coinbase na altura: metade a cada XO_HALVING blocos, zero na era XO_ERAS.
+User Function XoRecompensa(nAltura)
+    Local nEra := Int(nAltura / XO_HALVING)
+    If nEra >= XO_ERAS
+        Return 0
+    EndIf
+Return Int(XO_RECOMPENSA / 2 ^ nEra)
+
+// Fatias emitidas pelas coinbases das alturas 1..nAltura.
+User Function XoEmitido(nAltura)
+    Local nTot := 0
+    Local nEra := 0
+    Local nIni := 0
+    Local nFim := 0
+    For nEra := 0 To XO_ERAS - 1
+        nIni := Max(1, nEra * XO_HALVING)
+        nFim := Min(nAltura, (nEra + 1) * XO_HALVING - 1)
+        If nFim >= nIni
+            nTot += (nFim - nIni + 1) * U_XoRecompensa(nIni)
+        EndIf
+    Next
+Return nTot
+
+// Fatias como texto em XOTVS com 8 casas ("1.50000000").
+User Function XoXotvs(nFatias)
+    Local cF := Num(nFatias)
+    cF := Replicate("0", Max(0, 9 - Len(cF))) + cF
+Return Left(cF, Len(cF) - 8) + "." + Right(cF, 8)
+
+// Peer: "host:porta" (HTTP) ou "https://host[:porta]"; letras, digitos, ponto e hifen.
+User Function XoPeerOk(cPeer)
+    Local cResto := ""
+    Local nI := Nil
+    Local nC := Nil
+    If ValType(cPeer) != "C" .Or. Len(cPeer) == 0 .Or. Len(cPeer) > 100
+        Return .F.
+    EndIf
+    If Left(cPeer, 8) == "https://"
+        cResto := SubStr(cPeer, 9)
+    Else
+        cResto := cPeer
+        If !(":" $ cResto)
+            Return .F.
+        EndIf
+    EndIf
+    If Len(cResto) == 0
+        Return .F.
+    EndIf
+    For nI := 1 To Len(cResto)
+        nC := Asc(SubStr(cResto, nI, 1))
+        If !((nC >= 48 .And. nC <= 58) .Or. (nC >= 65 .And. nC <= 90) .Or. (nC >= 97 .And. nC <= 122) .Or. nC == 46 .Or. nC == 45)
+            Return .F.
+        EndIf
+    Next
+Return .T.
+
+// Peer em faixa privada ou local (10/8, 172.16/12, 192.168/16, 127/8, localhost):
+// alcancavel so de dentro da rede de quem o anunciou.
+User Function XoPeerPrivado(cPeer)
+    Local cHost := cPeer
+    Local aO := Nil
+    If Left(cHost, 8) == "https://"
+        cHost := SubStr(cHost, 9)
+    EndIf
+    If ":" $ cHost
+        cHost := Left(cHost, At(":", cHost) - 1)
+    EndIf
+    If cHost == "localhost"
+        Return .T.
+    EndIf
+    aO := StrTokArr2(cHost, ".", .T.)
+    If Len(aO) != 4 .Or. !EhNum(aO[1]) .Or. !EhNum(aO[2]) .Or. !EhNum(aO[3]) .Or. !EhNum(aO[4])
+        Return .F.
+    EndIf
+Return aO[1] == "10" .Or. aO[1] == "127" .Or. (aO[1] == "192" .And. aO[2] == "168") .Or. ;
+    (aO[1] == "172" .And. Val(aO[2]) >= 16 .And. Val(aO[2]) <= 31)
+
+// URL base do peer.
+User Function XoUrl(cPeer)
+    If Left(cPeer, 8) == "https://"
+        Return cPeer
+    EndIf
+Return "http://" + cPeer
+
+// Texto de fora so passa se usar apenas 0-9 A-Z a-z + / = : ; | ~
+User Function XoCharsetOk(cTexto)
+    Local nI := Nil, nC := Nil
+    If ValType(cTexto) != "C" .Or. Len(cTexto) == 0 .Or. Len(cTexto) > 2000000
+        Return .F.
+    EndIf
+    For nI := 1 To Len(cTexto)
+        nC := Asc(SubStr(cTexto, nI, 1))
+        If !((nC >= 48 .And. nC <= 59) .Or. (nC >= 65 .And. nC <= 90) .Or. (nC >= 97 .And. nC <= 122) ;
+                .Or. nC == 43 .Or. nC == 47 .Or. nC == 61 .Or. nC == 124 .Or. nC == 126)
+            Return .F.
+        EndIf
+    Next
+Return .T.
+
+User Function XoTxTexto(aTx)
+    Local cEnt := "", nI := Nil
+    For nI := 1 To Len(aTx[TX_ENT])
+        cEnt += IfSep(nI, ";") + aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX]) + ":" + ;
+            aTx[TX_ENT][nI][E_CHAVE] + ":" + aTx[TX_ENT][nI][E_ASS]
+    Next
+Return cEnt + "|" + Saidas(aTx) + "|" + Num(aTx[TX_ALT])
+
+// Id: hash da tx sem chaves publicas nem assinaturas.
+User Function XoTxId(aTx)
+    Local cRef := "", nI := Nil
+    For nI := 1 To Len(aTx[TX_ENT])
+        cRef += IfSep(nI, ";") + aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX])
+    Next
+Return SHA256("tx|" + cRef + "|" + Saidas(aTx) + "|" + Num(aTx[TX_ALT]))
+
+User Function XoTxDeTexto(cTexto)
+    Local aP := StrTokArr2(cTexto, "|", .T.)
+    Local aEnt := {}, aSai := {}, aIt := Nil, aSub := Nil, nI := Nil
+    If Len(aP) != 3 .Or. !EhNum(aP[3])
+        Return Nil
+    EndIf
+    If !Empty(aP[1])
+        aIt := StrTokArr2(aP[1], ";", .T.)
+        For nI := 1 To Len(aIt)
+            aSub := StrTokArr2(aIt[nI], ":", .T.)
+            If Len(aSub) != 4 .Or. !EhHex64(aSub[1]) .Or. !EhNum(aSub[2])
+                Return Nil
+            EndIf
+            aAdd(aEnt, { aSub[1], Val(aSub[2]), aSub[3], aSub[4] })
+        Next
+    EndIf
+    If !Empty(aP[2])
+        aIt := StrTokArr2(aP[2], ";", .T.)
+        For nI := 1 To Len(aIt)
+            aSub := StrTokArr2(aIt[nI], ":", .T.)
+            If Len(aSub) != 2 .Or. !EhNum(aSub[1]) .Or. !EhHex64(aSub[2])
+                Return Nil
+            EndIf
+            aAdd(aSai, { Val(aSub[1]), aSub[2] })
+        Next
+    EndIf
+Return { aEnt, aSai, Val(aP[3]) }
+
+User Function XoCabecalho(aB)
+Return Num(aB[B_ALT]) + "|" + aB[B_ANT] + "|" + aB[B_TS] + "|" + Num(aB[B_DIF]) + "|" + aB[B_RAIZ] + "|" + Num(aB[B_NONCE])
+
+User Function XoBlocoTexto(aB)
+    Local cTexto := U_XoCabecalho(aB), nI := Nil
+    For nI := 1 To Len(aB[B_TXS])
+        cTexto += "~" + U_XoTxTexto(aB[B_TXS][nI])
+    Next
+Return cTexto
+
+User Function XoBlocoDeTexto(cTexto)
+    Local aP := StrTokArr2(cTexto, "~", .T.)
+    Local aC := StrTokArr2(aP[1], "|", .T.)
+    Local aTxs := {}, aTx := Nil, nI := Nil
+    If Len(aC) != 6 .Or. !EhNum(aC[1]) .Or. !EhHex64(aC[2]) .Or. !EhNum(aC[3]) .Or. Len(aC[3]) != 14 ;
+            .Or. !EhNum(aC[4]) .Or. !EhHex64(aC[5]) .Or. !EhNum(aC[6])
+        Return Nil
+    EndIf
+    For nI := 2 To Len(aP)
+        aTx := U_XoTxDeTexto(aP[nI])
+        If aTx == Nil
+            Return Nil
+        EndIf
+        aAdd(aTxs, aTx)
+    Next
+Return { Val(aC[1]), aC[2], aC[3], Val(aC[4]), aC[5], Val(aC[6]), aTxs }
+
+User Function XoBlocoHash(aB)
+Return SHA256(U_XoCabecalho(aB))
+
+// Raiz sobre o texto COMPLETO de cada tx (com chaves e assinaturas): trocar a
+// assinatura de uma tx muda o hash do bloco.
+User Function XoRaizTx(aTxs)
+    Local cHs := "", nI := Nil
+    For nI := 1 To Len(aTxs)
+        cHs += IfSep(nI, ";") + SHA256(U_XoTxTexto(aTxs[nI]))
+    Next
+Return SHA256(cHs)
+
+// Timestamp (UTC) para um bloco novo sobre aAnterior: o relogio, mas nunca antes do
+// anterior (senao um bloco com horario adiantado, ou um relogio atrasado, trava a mineracao).
+User Function XoTimestamp(aAnterior)
+    Local cAgora := U_XoAgoraUTC()
+    If Val(aAnterior[B_TS]) > Val(cAgora)
+        Return aAnterior[B_TS]
+    EndIf
+Return cAgora
+
+// O hash comeca com nBits bits zero.
+User Function XoEsforcoOk(cHash, nBits)
+    Local nZ := Int(nBits / 4)
+    Local nR := nBits - nZ * 4
+    If Left(cHash, nZ) != Replicate("0", nZ)
+        Return .F.
+    EndIf
+    If nR == 0
+        Return .T.
+    EndIf
+Return At(SubStr(cHash, nZ + 1, 1), "0123456789abcdef") <= 16 / 2 ^ nR
+
+User Function XoEndereco(cChavePub)
+Return SHA256(XO_ALGORITMO + "|" + cChavePub)
+
+// Chave publica (base64) de ~/.advpp/keys/<nome>.public.json; "" se nao existir.
+User Function XoChavePub(cNome)
+    Local oJ := JsonObject():New()
+    Local cArq := MemoRead(GetEnv("HOME") + "/.advpp/keys/" + cNome + ".public.json")
+    If Empty(cArq)
+        Return ""
+    EndIf
+    oJ:FromJson(cArq)
+    If ValType(oJ["public_key"]) != "C"
+        Return ""
+    EndIf
+Return oJ["public_key"]
+
+// Devolve uma tx NOVA com todas as entradas assinadas pela chave cNome (uma carteira
+// por tx). Nao altera aTx.
+User Function XoAssina(aTx, cNome)
+    Local cPub := U_XoChavePub(cNome)
+    Local cAss := PQCSign(cNome, U_XoTxId(aTx))
+    Local aEnt := {}
+    Local aSai := {}
+    Local nI := Nil
+    For nI := 1 To Len(aTx[TX_ENT])
+        aAdd(aEnt, { aTx[TX_ENT][nI][E_TXID], aTx[TX_ENT][nI][E_IDX], cPub, cAss })
+    Next
+    For nI := 1 To Len(aTx[TX_SAI])
+        aAdd(aSai, { aTx[TX_SAI][nI][S_VALOR], aTx[TX_SAI][nI][S_END] })
+    Next
+Return { aEnt, aSai, aTx[TX_ALT] }
+
+User Function XoCoinbase(nAltura, cEndereco)
+Return { {}, { { U_XoRecompensa(nAltura), cEndereco } }, nAltura }
+
+User Function XoGenese()
+Return U_XoRede()[5]
+
+// Testa nLote nonces a partir de nNonceIni; devolve o nonce valido ou -1.
+User Function XoMinera(aB, nNonceIni, nLote)
+    Local cBase := Num(aB[B_ALT]) + "|" + aB[B_ANT] + "|" + aB[B_TS] + "|" + Num(aB[B_DIF]) + "|" + aB[B_RAIZ] + "|"
+    Local nZ := Int(aB[B_DIF] / 4)
+    Local cZeros := Replicate("0", nZ)
+    Local cHash := ""
+    Local nN := Nil
+    For nN := nNonceIni To nNonceIni + nLote - 1
+        cHash := SHA256(cBase + Num(nN))
+        If Left(cHash, nZ) == cZeros .And. U_XoEsforcoOk(cHash, aB[B_DIF])
+            Return nN
+        EndIf
+    Next
+Return -1
+
+// Valida tx comum (nao coinbase). bBuscaUtxo(cTxid, nIndice) -> { nValor, cEndereco } | Nil
+User Function XoValidaTx(aTx, bBuscaUtxo)
+    Local aRefs := {}, nEnt := 0, nSai := 0, aU := Nil, cRef := Nil, cId := Nil, cJson := Nil, nI := Nil
+    If Len(aTx[TX_ENT]) == 0
+        Return "coinbase"
+    EndIf
+    If Len(aTx[TX_SAI]) == 0
+        Return "vazia"
+    EndIf
+    For nI := 1 To Len(aTx[TX_SAI])
+        If aTx[TX_SAI][nI][S_VALOR] <= 0
+            Return "valor"
+        EndIf
+        nSai += aTx[TX_SAI][nI][S_VALOR]
+    Next
+    For nI := 1 To Len(aTx[TX_ENT])
+        cRef := aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX])
+        If aScan(aRefs, cRef) > 0
+            Return "duplo"
+        EndIf
+        aAdd(aRefs, cRef)
+    Next
+    cId := U_XoTxId(aTx)
+    For nI := 1 To Len(aTx[TX_ENT])
+        aU := Eval(bBuscaUtxo, aTx[TX_ENT][nI][E_TXID], aTx[TX_ENT][nI][E_IDX])
+        If aU == Nil
+            Return "utxo"
+        EndIf
+        If U_XoEndereco(aTx[TX_ENT][nI][E_CHAVE]) != aU[S_END]
+            Return "endereco"
+        EndIf
+        cJson := '{"algorithm":"' + XO_ALGORITMO + '","public_key":"' + aTx[TX_ENT][nI][E_CHAVE] + '"}'
+        If !PQCVerify(cJson, cId, aTx[TX_ENT][nI][E_ASS])
+            Return "assinatura"
+        EndIf
+        nEnt += aU[S_VALOR]
+    Next
+    If nEnt != nSai
+        Return "soma"
+    EndIf
+Return ""
+
+// Valida bloco sobre aAnterior; bBuscaUtxo enxerga o UTXO ate aAnterior; nBits e a
+// dificuldade exigida nesta altura (U_XoBitsPara, em cadeia.prw).
+User Function XoValidaBloco(aB, aAnterior, bBuscaUtxo, nBits)
+    Local aTxs := aB[B_TXS], aCb := Nil, aGastos := {}, cRef := Nil, cErro := Nil, nI := Nil, nJ := Nil
+    If aB[B_ALT] != aAnterior[B_ALT] + 1 .Or. aB[B_ANT] != U_XoBlocoHash(aAnterior)
+        Return "altura"
+    EndIf
+    If Val(aB[B_TS]) < Val(aAnterior[B_TS])
+        Return "timestamp"
+    EndIf
+    If aB[B_DIF] != nBits
+        Return "dificuldade"
+    EndIf
+    If !U_XoEsforcoOk(U_XoBlocoHash(aB), aB[B_DIF])
+        Return "esforco"
+    EndIf
+    If Len(aTxs) > XO_MAX_TXS + 1
+        Return "tamanho"
+    EndIf
+    If aB[B_RAIZ] != U_XoRaizTx(aTxs)
+        Return "raiz"
+    EndIf
+    If Len(aTxs) == 0
+        Return "coinbase"
+    EndIf
+    aCb := aTxs[1]
+    If Len(aCb[TX_ENT]) != 0 .Or. Len(aCb[TX_SAI]) != 1 .Or. aCb[TX_SAI][1][S_VALOR] != U_XoRecompensa(aB[B_ALT]) ;
+            .Or. aCb[TX_ALT] != aB[B_ALT]
+        Return "coinbase"
+    EndIf
+    For nI := 2 To Len(aTxs)
+        For nJ := 1 To Len(aTxs[nI][TX_ENT])
+            cRef := aTxs[nI][TX_ENT][nJ][E_TXID] + ":" + Num(aTxs[nI][TX_ENT][nJ][E_IDX])
+            If aScan(aGastos, cRef) > 0
+                Return "duplo"
+            EndIf
+            aAdd(aGastos, cRef)
+        Next
+        // ponytail: saida criada no mesmo bloco nao pode ser gasta nele (vira "utxo")
+        cErro := U_XoValidaTx(aTxs[nI], bBuscaUtxo)
+        If !Empty(cErro)
+            Return cErro
+        EndIf
+    Next
+Return ""
+
+Static Function Saidas(aTx)
+    Local cSai := "", nI := Nil
+    For nI := 1 To Len(aTx[TX_SAI])
+        cSai += IfSep(nI, ";") + Num(aTx[TX_SAI][nI][S_VALOR]) + ":" + aTx[TX_SAI][nI][S_END]
+    Next
+Return cSai
+
+Static Function IfSep(nI, cSep)
+    If nI > 1
+        Return cSep
+    EndIf
+Return ""
+
+// Inteiro sem casas decimais.
+Static Function Num(nVal)
+Return AllTrim(Str(nVal, 20, 0))
+
+// So digitos, 1 a 15 (inteiro exato em float64).
+Static Function EhNum(c)
+    Local nI := Nil, nC := Nil
+    If Len(c) == 0 .Or. Len(c) > 15
+        Return .F.
+    EndIf
+    For nI := 1 To Len(c)
+        nC := Asc(SubStr(c, nI, 1))
+        If nC < 48 .Or. nC > 57
+            Return .F.
+        EndIf
+    Next
+Return .T.
+
+Static Function EhHex64(c)
+    Local nI := Nil, nC := Nil
+    If Len(c) != 64
+        Return .F.
+    EndIf
+    For nI := 1 To 64
+        nC := Asc(SubStr(c, nI, 1))
+        If !((nC >= 48 .And. nC <= 57) .Or. (nC >= 97 .And. nC <= 102))
+            Return .F.
+        EndIf
+    Next
+Return .T.

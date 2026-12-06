@@ -1,0 +1,63 @@
+#include "afirma.prw"
+#include "../nucleo.prw"
+
+// Regras do protocolo 2: esforco em bits, reajuste de dificuldade, relogio UTC,
+// recompensa com halving, emissao maxima e enderecos de peer.
+User Function TesteRegras()
+    Local nF := 0
+    Local aG := Nil
+
+    // --- genese da rede de teste 1
+    aG := { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} }
+    nF += U_XoChk(XO_GENESE_ANT == SHA256("charcutaria XOTVS | rede de teste 1 | 2026-12-06"), "genese ancorada na frase")
+    nF += U_XoChk(U_XoBlocoHash(aG) == "000000b9074e1fe5908a075956cefa3a19b17d315735828564eafa318b440bbf" .And. U_XoEsforcoOk(U_XoBlocoHash(aG), 24), "genese da rede de teste 1")
+
+    // --- esforco em bits (zeros binarios no inicio do hash)
+    nF += U_XoChk(U_XoEsforcoOk("000abc", 12) .And. !U_XoEsforcoOk("00abc0", 12), "12 bits = 3 zeros hex")
+    nF += U_XoChk(U_XoEsforcoOk("007f", 9) .And. !U_XoEsforcoOk("0080", 9), "9 bits: 2 zeros e digito < 8")
+    nF += U_XoChk(U_XoEsforcoOk("1f", 3) .And. !U_XoEsforcoOk("2f", 3) .And. U_XoEsforcoOk("ff", 0), "bits parciais no primeiro digito")
+    nF += U_XoChk(U_XoEsforco(10) == 1024 .And. U_XoEsforco(24) == 16 ^ 6, "esforco = 2^bits")
+
+    // --- reajuste: (bits atuais, segundos da janela, segundos esperados, piso)
+    nF += U_XoChk(U_XoRetarget(20, 1740, 1740, 16) == 20, "no alvo nao muda")
+    nF += U_XoChk(U_XoRetarget(20, 870, 1740, 16) == 21, "2x mais rapido: +1 bit")
+    nF += U_XoChk(U_XoRetarget(20, 3480, 1740, 16) == 19, "2x mais lento: -1 bit")
+    nF += U_XoChk(U_XoRetarget(20, 1300, 1740, 16) == 20, "1,34x mais rapido fica na faixa morta")
+    nF += U_XoChk(U_XoRetarget(20, 0, 1740, 16) == 24, "no maximo +4 bits por janela")
+    nF += U_XoChk(U_XoRetarget(20, 999999, 1740, 16) == 16, "nunca abaixo do piso")
+    nF += U_XoChk(U_XoRetarget(17, 999999, 1740, 16) == 16, "piso vale mesmo perto dele")
+
+    // --- relogio
+    nF += U_XoChk(U_XoSegundos("19700101000000") == 0, "epoca")
+    nF += U_XoChk(U_XoSegundos("20000101000000") == 946684800, "2000-01-01 em segundos")
+    nF += U_XoChk(U_XoSegundos("20261206120000") - U_XoSegundos("20261205120000") == 86400, "um dia")
+    nF += U_XoChk(U_XoSegundos("20240301000000") - U_XoSegundos("20240228000000") == 2 * 86400, "ano bissexto")
+    nF += U_XoChk(U_XoSegundos("20260101000130") - U_XoSegundos("20251231235930") == 120, "virada de ano")
+    nF += U_XoChk(Len(U_XoAgoraUTC()) == 14 .And. Abs(U_XoSegundos(U_XoAgoraUTC()) - U_XoSegundos(UtcEsperado())) <= 2, "agora em UTC")
+
+    // --- recompensa e emissao (halving a cada 525600 blocos)
+    nF += U_XoChk(U_XoRecompensa(1) == 5000000000 .And. U_XoRecompensa(525599) == 5000000000, "50 XOTVS na primeira era")
+    nF += U_XoChk(U_XoRecompensa(525600) == 2500000000 .And. U_XoRecompensa(1051200) == 1250000000, "metade a cada era")
+    nF += U_XoChk(U_XoRecompensa(525600 * 33) == 0, "zera na era 33")
+    nF += U_XoChk(U_XoEmitido(0) == 0 .And. U_XoEmitido(3) == 15000000000, "emitido ate a altura 3")
+    nF += U_XoChk(U_XoEmitido(525600) == 525599 * 5000000000 + 2500000000, "emitido atravessa o halving")
+    nF += U_XoChk(U_XoEmitido(99999999) == U_XoEmitido(525600 * 33) .And. U_XoEmitido(525600 * 33) < 5256000000000000, "emissao maxima finita")
+    nF += U_XoChk(U_XoXotvs(150000000) == "1.50000000" .And. U_XoXotvs(0) == "0.00000000", "fatias em XOTVS com 8 casas")
+
+    // --- enderecos de peer
+    nF += U_XoChk(U_XoPeerOk("10.0.0.1:18801") .And. U_XoPeerOk("https://xotvs.exemplo.com") .And. U_XoPeerOk("https://a.b:8443"), "peer host:porta e https")
+    nF += U_XoChk(!U_XoPeerOk("10.0.0.1") .And. !U_XoPeerOk("http://x:1") .And. !U_XoPeerOk("https://a/b") .And. !U_XoPeerOk("x:1'") .And. !U_XoPeerOk(""), "peer invalido")
+    nF += U_XoChk(U_XoPeerPrivado("10.1.2.3:1") .And. U_XoPeerPrivado("192.168.0.9:1") .And. U_XoPeerPrivado("172.20.0.1:1") .And. U_XoPeerPrivado("127.0.0.1:1") .And. U_XoPeerPrivado("localhost:1"), "enderecos privados")
+    nF += U_XoChk(!U_XoPeerPrivado("172.32.0.1:1") .And. !U_XoPeerPrivado("8.8.8.8:1") .And. !U_XoPeerPrivado("https://xotvs.exemplo.com") .And. !U_XoPeerPrivado("10.exemplo.com:1"), "enderecos publicos")
+    nF += U_XoChk(U_XoUrl("10.0.0.1:18801") == "http://10.0.0.1:18801" .And. U_XoUrl("https://a.b") == "https://a.b", "url do peer")
+
+    If nF > 0
+        UserException(cValToChar(nF) + " falha(s)")
+    EndIf
+Return
+
+// Hora UTC pelo caminho independente do date(1).
+Static Function UtcEsperado()
+    Local cTmp := GetEnv("HOME") + "/utc.txt"
+    WaitRun("sh -c 'date -u +%Y%m%d%H%M%S > " + cTmp + "'")
+Return AllTrim(StrTran(MemoRead(cTmp), Chr(10), ""))

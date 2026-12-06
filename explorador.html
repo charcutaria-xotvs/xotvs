@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 charcutaria XOTVS. Licenca AGPL-3.0-or-later: ver LICENSE. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>charcutaria XOTVS · explorador</title>
+<style>
+  :root { --fundo:#f7f4ef; --tinta:#2b2420; --suave:#6f645c; --linha:#e2dbd1; --marca:#8c2f1f; --cartao:#fff; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fundo:#1c1917; --tinta:#eee7df; --suave:#a89c92; --linha:#38312c; --marca:#e07a5f; --cartao:#26211e; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--fundo); color:var(--tinta); }
+  header, main, footer { max-width:1040px; margin:0 auto; padding:0 20px; }
+  header { padding-top:28px; }
+  h1 { margin:0; font-size:26px; letter-spacing:-.01em; }
+  h1 span { color:var(--marca); }
+  h2 { font-size:17px; margin:32px 0 10px; }
+  .sub { color:var(--suave); margin:4px 0 0; }
+  .aviso { margin-top:14px; padding:10px 14px; border-left:3px solid var(--marca); background:var(--cartao); color:var(--suave); }
+  .cartoes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-top:20px; }
+  .cartao { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; }
+  .cartao b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .cartao small { color:var(--suave); }
+  form { display:flex; gap:8px; margin-top:24px; }
+  input { flex:1; padding:9px 12px; border:1px solid var(--linha); border-radius:6px; background:var(--cartao); color:var(--tinta); font:inherit; }
+  button { padding:9px 16px; border:0; border-radius:6px; background:var(--marca); color:#fff; font:inherit; cursor:pointer; }
+  table { width:100%; border-collapse:collapse; background:var(--cartao); border:1px solid var(--linha); border-radius:8px; overflow:hidden; }
+  th, td { text-align:left; padding:8px 12px; border-bottom:1px solid var(--linha); font-variant-numeric:tabular-nums; }
+  th { font-weight:600; color:var(--suave); font-size:13px; }
+  tbody tr { cursor:pointer; }
+  tbody tr:hover { background:var(--fundo); }
+  code, .hex { font-family:ui-monospace, monospace; font-size:13px; word-break:break-all; }
+  #detalhe { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:14px 16px; }
+  #detalhe:empty { display:none; }
+  dl { display:grid; grid-template-columns:max-content 1fr; gap:4px 14px; margin:0; }
+  dt { color:var(--suave); }
+  dd { margin:0; }
+  ul.saidas { margin:4px 0 10px; padding-left:18px; }
+  footer { color:var(--suave); padding-top:24px; padding-bottom:40px; font-size:14px; }
+  a { color:var(--marca); }
+</style>
+</head>
+<body>
+<header>
+  <h1>charcutaria <span>XOTVS</span></h1>
+  <p class="sub">Explorador da rede <code id="rede">…</code> · nó <code id="versao">…</code></p>
+  <p class="aviso">Criptomoeda de estudo, de código aberto (AGPLv3). Rede de teste: as moedas não têm valor
+    e a cadeia pode ser reiniciada.</p>
+  <div class="cartoes">
+    <div class="cartao"><small>Altura</small><b id="c-altura">…</b></div>
+    <div class="cartao"><small>Dificuldade</small><b id="c-bits">…</b></div>
+    <div class="cartao"><small>Recompensa</small><b id="c-recompensa">…</b></div>
+    <div class="cartao"><small>Emitido</small><b id="c-emitido">…</b></div>
+    <div class="cartao"><small>Emissão máxima</small><b id="c-maximo">…</b></div>
+    <div class="cartao"><small>Peers · mempool</small><b id="c-rede">…</b></div>
+  </div>
+  <form id="busca">
+    <input id="q" placeholder="Altura do bloco ou endereço (64 caracteres hex)" autocomplete="off">
+    <button>Buscar</button>
+  </form>
+</header>
+<main>
+  <h2 id="t-detalhe"></h2>
+  <div id="detalhe"></div>
+  <h2>Últimos blocos</h2>
+  <table>
+    <thead><tr><th>Altura</th><th>Horário (UTC)</th><th>Bits</th><th>Txs</th><th>Minerador</th></tr></thead>
+    <tbody id="blocos"></tbody>
+  </table>
+  <h2>Para agregadores e carteiras</h2>
+  <dl>
+    <dt>Emissão circulante</dt><dd><a href="/supply/circulante"><code>/supply/circulante</code></a></dd>
+    <dt>Emissão total</dt><dd><a href="/supply/total"><code>/supply/total</code></a></dd>
+    <dt>Emissão máxima</dt><dd><a href="/supply/maximo"><code>/supply/maximo</code></a></dd>
+    <dt>Estado do nó</dt><dd><a href="/status"><code>/status</code></a></dd>
+  </dl>
+</main>
+<footer>
+  Código, protocolo e guia para minerar e montar um nó:
+  <a id="repo" href="https://github.com/charcutaria-xotvs/xotvs">repositório da charcutaria XOTVS</a>.
+</footer>
+<script>
+"use strict";
+const $ = id => document.getElementById(id);
+const fatiasEmXotvs = n => (n / 1e8).toLocaleString("pt-BR", { maximumFractionDigits: 8 }) + " XOTVS";
+const curto = h => h.slice(0, 10) + "…" + h.slice(-6);
+const horario = ts => `${ts.slice(0,4)}-${ts.slice(4,6)}-${ts.slice(6,8)} ${ts.slice(8,10)}:${ts.slice(10,12)}:${ts.slice(12,14)}`;
+const json = url => fetch(url, { cache: "no-store" }).then(r => { if (!r.ok) throw new Error(r.status); return r.json(); });
+
+// Bloco no formato texto do protocolo: cabecalho ~ tx ~ tx ...
+function leBloco(texto) {
+  const partes = texto.split("~");
+  const c = partes[0].split("|");
+  const txs = partes.slice(1).map(t => {
+    const [ent, sai] = t.split("|");
+    return {
+      entradas: ent ? ent.split(";").length : 0,
+      saidas: sai ? sai.split(";").map(s => { const [v, e] = s.split(":"); return { valor: +v, endereco: e }; }) : []
+    };
+  });
+  return { altura: +c[0], anterior: c[1], ts: c[2], bits: +c[3], raiz: c[4], nonce: +c[5], txs };
+}
+
+function el(tag, texto, attrs) {
+  const e = document.createElement(tag);
+  if (texto !== undefined) e.textContent = texto;
+  Object.assign(e, attrs || {});
+  return e;
+}
+
+async function atualiza() {
+  try {
+    const [st, sup] = await Promise.all([json("/status"), json("/supply")]);
+    $("rede").textContent = st.rede;
+    $("versao").textContent = st.versao;
+    $("c-altura").textContent = st.altura.toLocaleString("pt-BR");
+    $("c-bits").textContent = st.bits + " bits" + (st.proximos_bits !== st.bits ? " → " + st.proximos_bits : "");
+    $("c-recompensa").textContent = fatiasEmXotvs(st.recompensa);
+    $("c-emitido").textContent = fatiasEmXotvs(sup.emitido_fatias);
+    $("c-maximo").textContent = fatiasEmXotvs(sup.maximo_fatias);
+    $("c-rede").textContent = st.peers + " · " + st.mempool;
+    const desde = Math.max(0, st.altura - 19);
+    const r = await json("/blocos?desde=" + desde);
+    const corpo = $("blocos");
+    corpo.replaceChildren();
+    (r.blocos ? r.blocos.split(",") : []).map(leBloco).reverse().forEach(b => {
+      const tr = el("tr");
+      const cb = b.txs[0] && b.txs[0].saidas[0];
+      tr.append(el("td", b.altura), el("td", horario(b.ts)), el("td", b.bits), el("td", b.txs.length),
+                el("td", cb ? curto(cb.endereco) : "—", { className: "hex" }));
+      tr.onclick = () => mostraBloco(b.altura);
+      corpo.append(tr);
+    });
+  } catch (e) {
+    $("rede").textContent = "nó indisponível";
+  }
+}
+
+async function mostraBloco(altura) {
+  const r = await json("/bloco/" + altura);
+  $("t-detalhe").textContent = "Bloco " + altura;
+  const d = $("detalhe");
+  d.replaceChildren();
+  if (r.erro) { d.append(el("p", "Bloco não encontrado.")); return; }
+  const b = leBloco(r.bloco);
+  const dl = el("dl");
+  [["Hash", r.hash], ["Anterior", b.anterior], ["Horário (UTC)", horario(b.ts)], ["Bits", b.bits],
+   ["Nonce", b.nonce], ["Raiz das txs", b.raiz]].forEach(([k, v]) => dl.append(el("dt", k), el("dd", v, { className: "hex" })));
+  d.append(dl);
+  b.txs.forEach((t, i) => {
+    d.append(el("h3", i === 0 ? "Coinbase" : "Transação " + i + " · " + t.entradas + " entrada(s)"));
+    const ul = el("ul", undefined, { className: "saidas" });
+    t.saidas.forEach(s => ul.append(el("li", fatiasEmXotvs(s.valor) + " → " + s.endereco, { className: "hex" })));
+    d.append(ul);
+  });
+}
+
+async function mostraEndereco(end) {
+  const r = await json("/utxos/" + end);
+  const itens = r.utxos ? r.utxos.split(",") : [];
+  const total = itens.reduce((s, u) => s + +u.split(":")[2], 0);
+  $("t-detalhe").textContent = "Endereço";
+  const d = $("detalhe");
+  d.replaceChildren();
+  const dl = el("dl");
+  dl.append(el("dt", "Endereço"), el("dd", end, { className: "hex" }),
+            el("dt", "Saldo"), el("dd", fatiasEmXotvs(total)),
+            el("dt", "Saídas não gastas"), el("dd", itens.length));
+  d.append(dl);
+}
+
+$("busca").onsubmit = ev => {
+  ev.preventDefault();
+  const q = $("q").value.trim().toLowerCase();
+  if (/^[0-9a-f]{64}$/.test(q)) mostraEndereco(q);
+  else if (/^\d{1,15}$/.test(q)) mostraBloco(+q);
+};
+
+atualiza();
+setInterval(atualiza, 30000);
+</script>
+</body>
+</html>
