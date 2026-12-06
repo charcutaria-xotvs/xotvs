@@ -16,7 +16,7 @@ jobs:
         run: |
           gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && exit 0
           cat > notas.md <<'NOTAS'
-          Instaladores da charcutaria XOTVS: ligam um nó que minera para a sua carteira e sobe sozinho a cada login.
+          Instaladores da XOTVS, a criptomoeda da charcutaria OTVS: ligam um nó que minera para a sua carteira e sobe sozinho a cada login.
 
           - **Linux e macOS, um comando:** `curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh`
           - **Windows 10/11 (64 bits):** baixe `xotvs-windows-amd64.exe` e abra. Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": clique em *Mais informações* → *Executar assim mesmo*.
@@ -25,4 +25,4 @@ jobs:
 
           Confira os arquivos com `SHA256SUMS`. Detalhes no README, seção Instaladores.
           NOTAS
-          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "charcutaria XOTVS $TAG" --notes-file notas.md
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "XOTVS $TAG (charcutaria OTVS)" --notes-file notas.md
