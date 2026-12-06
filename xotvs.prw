@@ -35,7 +35,12 @@ User Function Xotvs()
     EndIf
     ConOut("charcutaria XOTVS: no " + cEu + ", rede " + U_XoRede()[1] + ", altura " + cValToChar(U_XoTopo()[1]))
     oRest := WSRestServer():New("xotvs", XO_VERSAO)
-    oRest:Serve(oCfg["porta"])
+    // "escutar" (opcional): interface de escuta, ex. "127.0.0.1" no no caseiro instalado; sem ele, todas.
+    If ValType(oCfg["escutar"]) == "C" .And. !Empty(oCfg["escutar"])
+        oRest:Serve(oCfg["escutar"] + ":" + cValToChar(oCfg["porta"]))
+    Else
+        oRest:Serve(oCfg["porta"])
+    EndIf
     // Serve so retorna se nao conseguiu escutar (ex.: porta ocupada): o erro encerra o
     // processo, job incluido (X-Polio 6.1.0+), e o systemd religa.
     UserException("servidor REST nao subiu na porta " + cValToChar(oCfg["porta"]))

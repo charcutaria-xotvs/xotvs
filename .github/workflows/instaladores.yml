@@ -1,0 +1,27 @@
+# Cria a release de uma tag v* (a autoria fica com o bot do GitHub). Os instaladores sao
+# anexados depois por quem empacotou (pacotes/empacotar.sh).
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release view "$TAG" -R "$GITHUB_REPOSITORY" > /dev/null 2>&1 && exit 0
+          cat > notas.md <<'NOTAS'
+          Instaladores da charcutaria XOTVS: ligam um nó que minera para a sua carteira e sobe sozinho a cada login.
+
+          - **Windows 10/11 (64 bits):** baixe `xotvs-windows-amd64.exe` e abra. Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": clique em *Mais informações* → *Executar assim mesmo*.
+          - **Linux x86-64:** `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh`
+          - **Linux ARM64:** o mesmo com `xotvs-linux-arm64.tar.gz`.
+
+          Confira os arquivos com `SHA256SUMS`. Detalhes no README, seção Instaladores.
+          NOTAS
+          gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "charcutaria XOTVS $TAG" --notes-file notas.md

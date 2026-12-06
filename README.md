@@ -4,7 +4,8 @@
 > 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
 > pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
 > ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
-> (as moedas dela não valem nada e ela termina no lançamento). Para entrar: instale o `advplc`
+> (as moedas dela não valem nada e ela termina no lançamento). Para entrar sem complicação, use os
+> [instaladores](#instaladores) para Windows e Linux; ou, à mão: instale o `advplc`
 > (X-Polio ≥ 6.1.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
 > torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
@@ -109,6 +110,30 @@ começar sem minerar: pelo botão da carteira, pelo explorador ou com
 `curl -X POST -H 'Content-Type: application/json' -d '{"endereco":"<hex>"}' https://xotvs.itmix.com.br/torneira`.
 Ela se abastece com a mineração do próprio nó.
 
+## Instaladores
+
+Para quem só quer entrar na rede, sem instalar o X-Polio: os pacotes pré-compilados trazem o
+`advplc` junto. A instalação cria a carteira `minha` (pede uma senha de pelo menos 8
+caracteres; a senha **não** fica gravada), configura um nó que minera para ela e o liga
+sozinho a cada login, com prioridade mínima de CPU e escutando só em `127.0.0.1`. A carteira
+abre pelo atalho **Carteira XOTVS**, que pede a senha e usa o nó local. Reinstalar atualiza os
+programas e preserva carteira e configuração; desinstalar remove o nó e **preserva** a carteira
+(`~/.advpp/keys/minha.*.json`; no Windows, `%USERPROFILE%\.advpp\keys`).
+
+| Sistema | Baixar | Como instalar |
+|---|---|---|
+| Windows 10/11 (64 bits) | [xotvs-windows-amd64.exe](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) | abra o instalador (não pede administrador). Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": *Mais informações* → *Executar assim mesmo*. Instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar |
+| Linux x86-64 | [xotvs-linux-amd64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz) | `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh` |
+| Linux ARM64 | [xotvs-linux-arm64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.tar.gz) | o mesmo, com `xotvs-linux-arm64.tar.gz` |
+
+No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
+`loginctl enable-linger $USER`). Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Até o
+lançamento os instaladores entram na rede de teste; no lançamento saem os da rede comunidade.
+
+Gerar os pacotes: `sh pacotes/empacotar.sh <rede> <saída>` com o `advplc` de cada alvo em
+`XOTVS_ADVPLC_LINUX_AMD64`, `XOTVS_ADVPLC_LINUX_ARM64` e `XOTVS_ADVPLC_WINDOWS_AMD64` (o
+Windows precisa do `makensis`).
+
 ## Nó
 
 Copie `no.exemplo.json`, ponha o endereço da sua carteira em `endereco_minerador` e:
@@ -143,6 +168,7 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
+sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, desinstala
 sh testes/cenario_peers.sh       # anúncio, troca de peers, nó sem endereço, rede errada
 sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (~3 min)
 ```
