@@ -20,12 +20,14 @@ dois divergirem, o documento vale e o código está errado.
 
 | Rede | Id (`/status.rede`) | Reajuste | Alvo | Piso | Gênese |
 |---|---|---|---|---|---|
+| comunidade | `comunidade-1` | a cada 30 blocos | 60 s por bloco | 20 bits | do bloco 980050 do Bitcoin (abaixo) |
 | teste 1 | `teste-1` | a cada 30 blocos | 60 s por bloco | 20 bits | abaixo |
 | local (testes e laboratório) | `local-<bits>[-<janela>-<alvo>]` | opcional (`XOTVS_JANELA`, `XOTVS_ALVO`) | 60 s | 4 bits | `XOTVS_BITS` (padrão 12) |
 
-A rede vem de `XOTVS_REDE` (`teste`, o padrão, ou `local`). Nós de redes diferentes não se
-aceitam como peers. A rede principal ainda não foi lançada: terá gênese própria, anunciada
-antes, minerada a partir de um dado público do dia (ver `docs/LANCAMENTO.md`).
+A rede vem de `XOTVS_REDE` (`teste`, o padrão, `comunidade` ou `local`). Nós de redes
+diferentes não se aceitam como peers. A rede comunidade é a de uso; enquanto o código não
+tiver a gênese dela, `XOTVS_REDE=comunidade` é recusado (`rede`). Regras do lançamento em
+`docs/LANCAMENTO.md`.
 
 ## Reajuste de dificuldade
 
@@ -91,6 +93,13 @@ CABECALHO = altura | anterior | timestamp | dificuldade | raiz_tx | nonce
 | hash | `000000b9074e1fe5908a075956cefa3a19b17d315735828564eafa318b440bbf` |
 | txs | nenhuma |
 
+### Gênese da rede comunidade
+
+`anterior = SHA256("charcutaria XOTVS | rede comunidade | bitcoin 980050 | <hash do bloco 980050 do Bitcoin>")`,
+`bits = 24`, sem transações, `timestamp` (UTC) posterior ao do bloco do Bitcoin e `nonce` que
+cumpre os 24 bits. Os valores ficam em `nucleo.prw` (`XO_COM_*`) a partir do lançamento;
+`lancamento/confere.prw` confere a gênese contra esta regra.
+
 ## Validação
 
 O primeiro erro na ordem abaixo é o devolvido.
@@ -122,9 +131,24 @@ O primeiro erro na ordem abaixo é o devolvido.
 | `duplo` | duas txs do bloco gastam a mesma saída |
 | (erro da tx) | primeira tx inválida pelas regras acima; gastar saída criada no mesmo bloco → `utxo` |
 
+**Pontos de controle.** Cada rede pode ter uma lista fixa de `(altura, hash)`, publicada no
+código a cada versão. Antes das regras acima, e mesmo para ramo lateral, um bloco novo é
+recusado com `checkpoint` se:
+
+- sua altura é a de um ponto e o hash é outro; ou
+- sua altura é menor ou igual à do último ponto e o nó já está nessa altura ou acima.
+
+Assim nenhuma reorganização volta para trás do último ponto. Na rede local a lista vem de
+`XOTVS_CHECKPOINTS` (`altura:hash,altura:hash`).
+
 ## Escolha de cadeia
 
-Vale a cadeia com maior esforço acumulado. Empate: fica a que chegou primeiro.
+Vale a cadeia com maior esforço acumulado, respeitados os pontos de controle. Empate: fica
+a que chegou primeiro.
+
+Um pagamento é tratado como firme com **6 confirmações**: o bloco que o contém e mais 5
+por cima (cerca de 6 minutos). A carteira mostra `confirmado=` (saídas com 6 ou mais) ao
+lado de `saldo=` (todas).
 
 ## Rede entre nós
 
@@ -137,7 +161,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
 | `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens) |
 | `GET /peers`, `POST /peers` | lista; `{"peer": endereço}` entra na fila e é conferido antes de ser guardado |
-| `GET /utxos/{endereco}` | `txid:indice:valor`, separados por vírgula |
+| `GET /utxos/{endereco}` | `txid:indice:valor:altura` (altura do bloco que criou a saída), separados por vírgula |
 | `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
 | `GET /` | explorador |
 

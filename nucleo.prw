@@ -3,6 +3,7 @@
 // Sem rede e sem banco. Protocolo em PROTOCOLO.md.
 
 #define XO_ALGORITMO   "ML-DSA-65+Ed25519"
+#define XO_CONFIRMACOES 6   // blocos para um pagamento contar como firme (carteira, guia)
 #define XO_RECOMPENSA  5000000000
 #define XO_HALVING     525600
 #define XO_ERAS        33
@@ -39,6 +40,13 @@
 #define XO_GENESE_BITS  24
 #define XO_GENESE_NONCE 17117994
 
+// Rede comunidade: gravada por lancamento/lancar.sh depois do bloco 980050 do Bitcoin
+// (regras em docs/LANCAMENTO.md). Vazia = rede ainda nao lancada.
+#define XO_COM_BTC_ALTURA 980050
+#define XO_COM_BTC_HASH   ""
+#define XO_COM_TS         ""
+#define XO_COM_NONCE      0
+
 // Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese }, ou Nil se XOTVS_REDE
 // nomeia rede desconhecida. "local" (testes e laboratorio): XOTVS_BITS (padrao 12) na
 // genese; sem reajuste, ou reajuste a cada XOTVS_JANELA blocos mirando XOTVS_ALVO
@@ -59,16 +67,65 @@ User Function XoRede()
             nAlvo := 60
         EndIf
         If nJanela <= 0
-            Return { "local-" + Num(nBits), 0, 0, nBits, { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} } }
+            Return { "local-" + Num(nBits), 0, 0, nBits, { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} }, ;
+                U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")) }
         EndIf
         Return { "local-" + Num(nBits) + "-" + Num(nJanela) + "-" + Num(nAlvo), nJanela, nAlvo, 4, ;
-            { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} } }
+            { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} }, U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")) }
+    EndIf
+    If cRede == "comunidade"
+        If Empty(XO_COM_BTC_HASH)
+            Return Nil
+        EndIf
+        Return { "comunidade-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
+            { 0, SHA256("charcutaria XOTVS | rede comunidade | bitcoin " + Num(XO_COM_BTC_ALTURA) + " | " + XO_COM_BTC_HASH), ;
+              XO_COM_TS, 24, SHA256(""), XO_COM_NONCE, {} }, {} }
     EndIf
     If !Empty(cRede) .And. cRede != "teste"
         Return Nil
     EndIf
 Return { "teste-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
-    { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} } }
+    { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} }, {} }
+
+// Pontos de controle em texto "altura:hash,altura:hash" -> { {nAltura, cHash}, ... }.
+// Qualquer item invalido anula a lista inteira (melhor nenhum ponto que um errado).
+User Function XoCheckpoints(cTexto)
+    Local aCp := {}
+    Local aIt := Nil
+    Local aP := Nil
+    Local nI := Nil
+    If ValType(cTexto) != "C" .Or. Empty(cTexto)
+        Return {}
+    EndIf
+    aIt := StrTokArr2(AllTrim(cTexto), ",", .T.)
+    For nI := 1 To Len(aIt)
+        aP := StrTokArr2(aIt[nI], ":", .T.)
+        If Len(aP) != 2 .Or. !EhNum(aP[1]) .Or. !EhHex64(aP[2])
+            Return {}
+        EndIf
+        aAdd(aCp, { Val(aP[1]), aP[2] })
+    Next
+Return aCp
+
+// "" ou "checkpoint" para um bloco (nAlt, cHash) chegando a um no cujo topo esta em nTopo.
+// Na altura de um ponto de controle so vale o hash dele; e depois que o no passou do
+// ultimo ponto, nenhum bloco novo em altura igual ou menor e aceito (seria bifurcacao
+// abaixo do ponto, ja que os blocos conhecidos sao barrados antes).
+// ponytail: no novo ainda abaixo do ultimo ponto pode seguir um ramo falso ate la; sincronize
+// do no semente
+User Function XoCheckpointErro(nAlt, cHash, nTopo, aCps)
+    Local nUltimo := -1
+    Local nI := Nil
+    For nI := 1 To Len(aCps)
+        If aCps[nI][1] == nAlt .And. aCps[nI][2] != cHash
+            Return "checkpoint"
+        EndIf
+        nUltimo := Max(nUltimo, aCps[nI][1])
+    Next
+    If nUltimo >= 0 .And. nAlt <= nUltimo .And. nTopo >= nUltimo
+        Return "checkpoint"
+    EndIf
+Return ""
 
 // Esforco de um bloco com nBits: 2^nBits hashes em media.
 // ponytail: soma em float64, exata ate ~2^53 de esforco acumulado (sobra para CPU)

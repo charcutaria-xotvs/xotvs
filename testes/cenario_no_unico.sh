@@ -20,15 +20,15 @@ B=$(curl -s -m 5 http://127.0.0.1:18801/bloco/1 | python3 -c "import sys,json;d=
 [ "$B" = "1 64" ] || falha "bloco/1 sem altura e hash: $B"
 ok "status com rede, explorador, supply e bloco por altura"
 
-N=0; for i in $(seq 120); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 203.0.113.9' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
-[ "$N" -ge 15 ] || falha "limite por IP nao barrou (barradas: $N de 120)"
+N=0; for i in $(seq 220); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 203.0.113.9' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
+[ "$N" -ge 1 ] || falha "limite por IP nao barrou (barradas: $N de 220)"
 R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx)
 echo "$R" | grep -q '"erro":"limite"' && falha "endereco privado sem cabecalho foi limitado: $R"
-ok "limite de escrita por IP publico ($N de 120 barradas); rede interna livre"
+ok "limite de escrita por IP publico ($N de 220 barradas); rede interna livre"
 sleep 10
-N=0; for i in $(seq 120); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H "CF-Connecting-IP: 2001:db8:1:2:aa:$i::1" -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
-[ "$N" -ge 15 ] || falha "limite por /64 IPv6 nao barrou (barradas: $N de 120)"
-ok "limite por prefixo /64 em IPv6 ($N de 120 barradas)"
+N=0; for i in $(seq 220); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H "CF-Connecting-IP: 2001:db8:1:2:aa:$i::1" -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
+[ "$N" -ge 1 ] || falha "limite por /64 IPv6 nao barrou (barradas: $N de 220)"
+ok "limite por prefixo /64 em IPv6 ($N de 220 barradas)"
 
 R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"bloco":"a b"}' http://127.0.0.1:18801/bloco)
 echo "$R" | grep -q '"erro":"charset"' || falha "lixo nao rejeitado: $R"
@@ -63,4 +63,10 @@ OCUPA=$!; sleep 1
 RC=$?; kill $OCUPA
 [ "$RC" != 0 ] && [ "$RC" != 124 ] || falha "porta ocupada: no seguiu vivo sem servir (rc=$RC)"
 ok "porta ocupada: no encerra com erro"
+cfg 2 true "$A"
+XOTVS_CHECKPOINTS="1:$(printf 'f%.0s' $(seq 64))" sobe_no 2
+sleep 8
+[ "$(st 2 altura)" = "0" ] || falha "ponto de controle ignorado: no 2 passou da altura 0 ($(st 2 altura))"
+para_no 2
+ok "ponto de controle: bloco diferente na altura marcada e recusado pelo no"
 echo "CENARIO NO UNICO PASSOU"

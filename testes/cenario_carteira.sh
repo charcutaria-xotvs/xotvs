@@ -15,6 +15,12 @@ cfg 1 true "$CA"
 sobe_no 1
 espera 30 "[ \$(cd $RAIZ && XOTVS_ACAO=saldo XOTVS_CARTEIRA=alice XOTVS_NO=127.0.0.1:18801 advplc run carteira.prw 2>&1 | grep '^saldo=' | cut -d= -f2) -gt 0 ]" || falha "alice sem saldo"
 ok "alice recebeu recompensa"
+espera 60 "[ \$(cd $RAIZ && XOTVS_ACAO=saldo XOTVS_CARTEIRA=alice XOTVS_NO=127.0.0.1:18801 advplc run carteira.prw 2>&1 | grep '^confirmado=' | cut -d= -f2) -gt 0 ]" || falha "saldo confirmado nunca apareceu"
+O=$(cart saldo alice); SC=$(echo "$O" | kv confirmado); ST=$(echo "$O" | kv saldo)
+[ "$SC" -le "$ST" ] && [ "$SC" -lt "$ST" -o "$(st 1 altura)" -ge 6 ] || falha "confirmado incoerente: $O"
+H=$(st 1 altura)
+[ "$SC" -le $(( (H - 5) * 5000000000 )) ] || falha "confirmado conta bloco com menos de 6 confirmacoes: $O (altura $H)"
+ok "saldo confirmado (6 confirmacoes) separado do saldo total"
 
 S=$(cart saldo alice | kv saldo)
 O=$(cart enviar alice abc 100 2>&1); C=$?

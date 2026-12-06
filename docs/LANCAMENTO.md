@@ -1,28 +1,50 @@
-# Lançamento da rede principal da charcutaria XOTVS
+# Lançamento da rede comunidade da charcutaria XOTVS
 
-A rede de teste (`teste-1`) serve para achar defeitos e pode ser reiniciada. A rede principal
-nasce uma vez, com regras públicas antes do primeiro bloco, para ninguém minerar escondido
-antes dos outros.
+A rede comunidade é a rede de uso: nasce uma vez e não é reiniciada. A rede de teste
+(`teste-1`) termina no lançamento.
 
-## Regras do lançamento
+## Quando
 
-1. **Data e hora anunciadas** com pelo menos 14 dias de antecedência no repositório
-   (issue fixada e `CHANGELOG`) e no explorador.
-2. **Gênese imprevisível até a hora marcada.** O campo `anterior` da gênese será
-   `SHA256("charcutaria XOTVS | rede principal | <data>  | <hash do bloco de Bitcoin de altura N>")`,
-   com `N` anunciado junto com a data e minerado depois dela. Ninguém conhece esse valor
-   antes, então ninguém consegue minerar a cadeia antes.
-3. **Sem pré-mineração e sem reserva.** A gênese não tem transações; toda moeda nasce de
+No **bloco 980 050 do Bitcoin**, previsto para **domingo, 13/12/2026, à tarde (horário de
+Brasília)**. A hora exata depende do Bitcoin; o lançamento acontece quando esse bloco tiver
+6 confirmações (cerca de uma hora depois dele).
+
+## Regras
+
+1. **Gênese imprevisível até a hora marcada.** O campo `anterior` da gênese é
+   `SHA256("charcutaria XOTVS | rede comunidade | bitcoin 980050 | <hash do bloco 980050>")`.
+   Ninguém conhece esse hash antes, então ninguém consegue minerar a rede antes.
+2. **Sem pré-mineração e sem reserva.** A gênese não tem transações; toda moeda nasce de
    coinbase, para quem minerar.
-4. **Código congelado** numa tag `v3.0.0` publicada antes do anúncio, com as constantes da
-   rede principal (`XOTVS_REDE=principal`). A única mudança no dia é a constante da gênese,
-   num commit que qualquer um confere contra a regra 2.
-5. **Dificuldade inicial de 24 bits**, reajustada pelas regras de `PROTOCOLO.md`.
+3. **Código público antes.** O código da rede comunidade já está no repositório, com a
+   gênese vazia (`XO_COM_BTC_HASH ""`). No lançamento muda só essa linha e as duas seguintes
+   (`XO_COM_TS`, `XO_COM_NONCE`), num commit que qualquer um confere.
+4. **Dificuldade inicial de 24 bits**, reajustada pelas regras de `PROTOCOLO.md`.
 
-## Antes de anunciar
+## Como é feito
 
-- [ ] Rede de teste rodando várias semanas com mais de um operador independente.
-- [ ] Revisão de código por pessoas de fora do projeto, com os achados publicados.
-- [ ] Política de segurança e canal de contato funcionando.
-- [ ] Explorador e endpoints de supply estáveis.
-- [ ] Orientação jurídica sobre emissão e oferta de criptoativo no Brasil.
+`sh lancamento/lancar.sh` espera o bloco com 6 confirmações, pega o hash dele em duas fontes
+independentes (mempool.space e blockstream.info), que precisam concordar, minera a gênese,
+grava as constantes, confere a gênese contra a regra 1 e roda os testes. Qualquer um pode
+rodar o mesmo script e conferir que chega à mesma `anterior`; o `nonce` e o `timestamp`
+podem diferir, e vale o publicado.
+
+Para conferir a gênese publicada:
+
+```sh
+XOTVS_REDE=comunidade XOTVS_BTC_ALTURA=980050 XOTVS_BTC_HASH=<hash do bloco> \
+  XOTVS_BTC_TS=<timestamp UTC do bloco, AAAAMMDDHHMMSS> advplc run lancamento/confere.prw
+```
+
+## Depois do lançamento
+
+- Os nós trocam `XOTVS_REDE=teste` por `XOTVS_REDE=comunidade` (`sh instalar.sh meu-no.json comunidade`).
+- A cada versão, um ponto de controle novo fixa um bloco recente: nenhuma reorganização volta
+  para trás dele.
+- Pagamento firme: 6 confirmações (`confirmado=` na carteira).
+
+## Limites que continuam
+
+Rede pequena: quem juntar mais da metade da velocidade de mineração consegue reescrever os
+blocos depois do último ponto de controle. Para uso entre amigos, espere as 6 confirmações
+e não aceite valores altos.

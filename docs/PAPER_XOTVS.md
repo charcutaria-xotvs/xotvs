@@ -1,6 +1,6 @@
 # charcutaria XOTVS: mineração, carteira e operação de um nó
 
-**Versão do documento:** dezembro de 2026, protocolo 2, rede de teste `teste-1`, X-Polio 6.1.0.
+**Versão do documento:** dezembro de 2026, protocolo 2, rede de teste `teste-1` e rede comunidade (a partir do bloco 980 050 do Bitcoin), X-Polio 6.1.0.
 
 ## Resumo
 
@@ -10,7 +10,8 @@ assinadas com um esquema híbrido pós-quântico (ML-DSA-65+Ed25519), dificuldad
 cada 30 blocos, emissão limitada e nós que conversam por HTTP/JSON. Este documento explica
 três coisas práticas: como a mineração funciona e como participar dela, qual carteira usar e
 como guardá-la, e como montar um nó e ligá-lo à rede. Os números citados foram medidos na
-rede de teste em 06/12/2026. Moedas da rede de teste não têm valor.
+rede de teste em 06/12/2026. Moedas da rede de teste não têm valor; a rede de uso é a
+comunidade, lançada conforme `docs/LANCAMENTO.md`.
 
 ## 1. Visão geral
 
@@ -26,7 +27,8 @@ especial: o nó público `https://xotvs.itmix.com.br` é só um ponto de entrada
 | Tempo de bloco | alvo de 60 s |
 | Prova | hash SHA-256 do cabeçalho começando com `bits` bits zero |
 | Reajuste | a cada 30 blocos, no máximo ±4 bits |
-| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco) |
+| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle |
+| Pagamento firme | 6 confirmações (~6 min) |
 | Taxa de transação | nenhuma: a soma das entradas é igual à das saídas |
 | Assinatura | ML-DSA-65+Ed25519, fixa na rede |
 | Transporte | HTTP/JSON, com ou sem TLS; blocos e transações viajam no formato texto do protocolo |
@@ -133,7 +135,7 @@ A carteira é um programa de linha de comando, sem estado além das chaves. Cons
 |---|---|---|
 | criar chave | `XOTVS_ACAO=gerar XOTVS_CARTEIRA=alice advplc run carteira.prw` | `endereco=<hex>` |
 | ver endereço | `XOTVS_ACAO=endereco XOTVS_CARTEIRA=alice advplc run carteira.prw` | `endereco=<hex>` |
-| saldo | `... XOTVS_ACAO=saldo XOTVS_NO=<nó> ...` | `saldo=<fatias>` |
+| saldo | `... XOTVS_ACAO=saldo XOTVS_NO=<nó> ...` | `saldo=<fatias>` e `confirmado=<fatias>` |
 | enviar | `... XOTVS_ACAO=enviar XOTVS_NO=<nó> XOTVS_DESTINO=<end> XOTVS_VALOR=<fatias> ...` | `enviado=<txid>` |
 
 Em erro, a carteira imprime `erro=<código>` e sai com código 1. Os códigos são `carteira`,
@@ -159,7 +161,18 @@ Enquanto ela não for minerada, as saídas usadas continuam aparecendo como não
 transferências seguidas podem tentar gastar a mesma saída, e a segunda é recusada. Espere a
 primeira entrar num bloco (cerca de um minuto).
 
-### 3.4 Guarda da carteira
+### 3.4 Quando um pagamento vale
+
+Uma transação num bloco pode sumir se outra cadeia, com mais esforço, substituir esse bloco.
+Quanto mais blocos por cima, mais caro fica fazer isso. A regra da comunidade: **pagamento
+firme com 6 confirmações** (o bloco da transação e mais 5, cerca de 6 minutos). A carteira
+mostra os dois números: `saldo=` conta tudo, `confirmado=` só as saídas com 6 ou mais
+confirmações; o explorador mostra o mesmo para qualquer endereço.
+
+Além disso, cada versão do código traz pontos de controle: blocos fixos que nenhum nó aceita
+trocar. Uma reescrita da cadeia só pode mexer no que veio depois do último ponto.
+
+### 3.5 Guarda da carteira
 
 - **Cópia de segurança dos dois arquivos da chave**, fora da máquina. Não há frase de
   recuperação: perdeu o arquivo ou a senha, perdeu as moedas.
@@ -292,8 +305,10 @@ curl -s https://xotvs.itmix.com.br/status
   pouco menos de 10 milhões de XOTVS.
 - **Sem taxas.** Com blocos de até 500 transações, um ataque de spam pode lotar a mempool;
   o limite por IP e o teto da mempool contêm, mas não resolvem.
-- **Ataque de maioria.** Quem tiver mais da metade da velocidade de hash da rede reescreve a
-  cadeia. Numa rede pequena isso custa pouco: é o maior risco de qualquer moeda nova.
+- **Ataque de maioria.** Quem tiver mais da metade da velocidade de hash da rede reescreve os
+  blocos depois do último ponto de controle. Numa rede pequena isso custa pouco (uma placa de
+  vídeo supera a rede inteira): é o maior risco de qualquer moeda nova. Por isso as
+  6 confirmações e valores pequenos.
 
 ## Referências
 

@@ -1,22 +1,23 @@
 # charcutaria XOTVS
 
-> **Anúncio (06/12/2026): a rede de teste `teste-1` está aberta.**
-> Qualquer pessoa pode minerar e rodar um nó: instale o `advplc` (X-Polio ≥ 6.1.0), gere uma
-> carteira, copie `no.exemplo.json` com o seu endereço em `endereco_minerador` e rode
-> `sh instalar.sh meu-no.json` (passo a passo em [Carteira](#carteira) e [Nó](#nó)). As moedas
-> da rede de teste não valem nada e ela pode ser reiniciada: o objetivo agora é achar defeitos.
-> A rede principal só nasce depois de semanas de teste com operadores independentes e de
-> revisão externa do código, com data anunciada e gênese imprevisível
-> ([regras](docs/LANCAMENTO.md)). Defeitos: abra uma issue; falha de segurança: issue marcada
-> `seguranca`, sem detalhes de exploração.
+> **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para domingo,
+> 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
+> pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
+> ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
+> (as moedas dela não valem nada e ela termina no lançamento). Para entrar: instale o `advplc`
+> (X-Polio ≥ 6.1.0), gere uma carteira, copie `no.exemplo.json` com o seu endereço em
+> `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
+> [Carteira](#carteira) e [Nó](#nó)); no lançamento, `sh instalar.sh meu-no.json comunidade`.
+> Defeitos: abra uma issue; falha de segurança: issue marcada `seguranca`, sem detalhes de
+> exploração.
 
 Uma criptomoeda pequena e legível: blockchain própria escrita em X-Polio, com prova de
 esforço (SHA-256), transações UTXO com assinatura híbrida pós-quântica (ML-DSA-65+Ed25519),
 dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
-**Estado: rede de teste.** A rede `teste-1` está no ar desde 2026-12-06 e pode ser reiniciada.
-Suas moedas não têm valor. A rede principal terá gênese própria, anunciada antes
-(ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)).
+**Estado:** rede de teste `teste-1` no ar desde 2026-12-06; rede comunidade a partir do bloco
+980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)). Software novo e sem
+auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
 - Explorador e nó público: <https://xotvs.itmix.com.br>
@@ -53,6 +54,7 @@ usam `curl` e `python3`.
 | `carteira.prw` | gerar chave, endereço, saldo, enviar |
 | `explorador.html` | explorador servido pelo nó em `GET /` |
 | `instalar.sh` | instala o nó como serviço systemd |
+| `lancamento/` | lançamento da rede comunidade: `lancar.sh`, `genese.prw`, `confere.prw` |
 | `no.exemplo.json` | config de um nó que entra na rede de teste |
 | `no1.json`…`no3.json` | três nós locais para laboratório |
 
@@ -66,8 +68,9 @@ XOTVS_ACAO=enviar XOTVS_CARTEIRA=alice XOTVS_NO=https://xotvs.itmix.com.br \
   XOTVS_DESTINO=<endereco> XOTVS_VALOR=100000000 advplc run carteira.prw   # 1 XOTVS
 ```
 
-As chaves ficam em `~/.advpp/keys/<nome>.{private,public}.json` (a privada cifrada com a
-senha). Quem perde a chave ou a senha perde as moedas.
+`saldo` imprime `saldo=` (tudo) e `confirmado=` (só saídas com 6 ou mais confirmações, o
+que vale como pagamento firme). As chaves ficam em `~/.advpp/keys/<nome>.{private,public}.json`
+(a privada cifrada com a senha). Quem perde a chave ou a senha perde as moedas.
 
 ## Nó
 
@@ -88,8 +91,9 @@ TZ=UTC XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no.db
 | `minerar` | `true` ou `false` |
 | `ocultar_privados` | `true` para `/peers` não revelar endereços de rede interna |
 
-Variáveis: `XOTVS_REDE` (`teste`, padrão, ou `local` para laboratório com `XOTVS_BITS`,
-`XOTVS_JANELA`, `XOTVS_ALVO`) e `XOTVS_CICLO` (segundos entre manutenções, padrão 60).
+Variáveis: `XOTVS_REDE` (`teste`, padrão, `comunidade` a partir do lançamento, ou `local`
+para laboratório com `XOTVS_BITS`, `XOTVS_JANELA`, `XOTVS_ALVO` e `XOTVS_CHECKPOINTS`) e
+`XOTVS_CICLO` (segundos entre manutenções, padrão 60).
 
 Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco`, `POST /tx`,
 `GET|POST /peers`, `GET /utxos/{endereco}`, `GET /supply[/circulante|/total|/maximo]`, `GET /`.

@@ -13,7 +13,7 @@ User Function XoBancoInicia()
     Local aR := Nil
     TCSqlExec("CREATE TABLE IF NOT EXISTS blocos (hash TEXT PRIMARY KEY, altura INTEGER, anterior TEXT, esforco INTEGER, texto TEXT)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS cadeia (altura INTEGER PRIMARY KEY, hash TEXT)")
-    TCSqlExec("CREATE TABLE IF NOT EXISTS utxo (txid TEXT, indice INTEGER, valor INTEGER, endereco TEXT, PRIMARY KEY (txid, indice))")
+    TCSqlExec("CREATE TABLE IF NOT EXISTS utxo (txid TEXT, indice INTEGER, valor INTEGER, endereco TEXT, altura INTEGER, PRIMARY KEY (txid, indice))")
     TCSqlExec("CREATE INDEX IF NOT EXISTS utxo_end ON utxo (endereco)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS mempool (id TEXT PRIMARY KEY, texto TEXT)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS fila (seq INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, texto TEXT, origem TEXT)")
@@ -30,6 +30,11 @@ User Function XoBancoInicia()
     EndIf
     If Len(TCSqlQuery("SELECT altura FROM cadeia WHERE altura = 0")) == 0
         Aplica(U_XoGenese(), U_XoEsforco(U_XoGenese()[B_DIF]))
+    EndIf
+    // Banco de antes da altura no utxo: cria a coluna e refaz o utxo pela cadeia ativa.
+    If Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM pragma_table_info('utxo') WHERE name = 'altura'")[1]["N"])) == 0
+        TCSqlExec("ALTER TABLE utxo ADD COLUMN altura INTEGER")
+        U_XoReconstroi(U_XoTopo()[2])
     EndIf
 Return ""
 
@@ -85,6 +90,10 @@ User Function XoAceitaBloco(cTexto)
     cHash := U_XoBlocoHash(aB)
     If Len(TCSqlQuery("SELECT hash FROM blocos WHERE hash = '" + cHash + "'")) > 0
         Return "conhecido"
+    EndIf
+    cErro := U_XoCheckpointErro(aB[B_ALT], cHash, U_XoTopo()[1], U_XoRede()[6])
+    If !Empty(cErro)
+        Return cErro
     EndIf
     aR := TCSqlQuery("SELECT texto AS T, esforco AS E FROM blocos WHERE hash = '" + aB[B_ANT] + "'")
     If Len(aR) == 0
@@ -261,9 +270,9 @@ User Function XoUtxosDe(cEndereco)
     If ValType(cEndereco) != "C" .Or. !EhHex64(cEndereco)
         Return {}
     EndIf
-    aR := TCSqlQuery("SELECT txid AS T, indice AS I, valor AS V FROM utxo WHERE endereco = '" + cEndereco + "' ORDER BY txid, indice")
+    aR := TCSqlQuery("SELECT txid AS T, indice AS I, valor AS V, altura AS A FROM utxo WHERE endereco = '" + cEndereco + "' ORDER BY txid, indice")
     For nI := 1 To Len(aR)
-        aAdd(aU, { aR[nI]["T"], Val(cValToChar(aR[nI]["I"])), Val(cValToChar(aR[nI]["V"])) })
+        aAdd(aU, { aR[nI]["T"], Val(cValToChar(aR[nI]["I"])), Val(cValToChar(aR[nI]["V"])), Val(cValToChar(aR[nI]["A"])) })
     Next
 Return aU
 
@@ -307,8 +316,8 @@ Static Function AplicaTxs(aB)
             TCSqlExec("DELETE FROM utxo WHERE txid = '" + aTx[TX_ENT][nJ][E_TXID] + "' AND indice = " + Num(aTx[TX_ENT][nJ][E_IDX]))
         Next
         For nJ := 1 To Len(aTx[TX_SAI])
-            TCSqlExec("INSERT INTO utxo (txid, indice, valor, endereco) VALUES ('" + cId + "', " + Num(nJ - 1) + ", " + ;
-                Num(aTx[TX_SAI][nJ][S_VALOR]) + ", '" + aTx[TX_SAI][nJ][S_END] + "')")
+            TCSqlExec("INSERT INTO utxo (txid, indice, valor, endereco, altura) VALUES ('" + cId + "', " + Num(nJ - 1) + ", " + ;
+                Num(aTx[TX_SAI][nJ][S_VALOR]) + ", '" + aTx[TX_SAI][nJ][S_END] + "', " + Num(aB[B_ALT]) + ")")
         Next
         TCSqlExec("DELETE FROM mempool WHERE id = '" + cId + "'")
     Next

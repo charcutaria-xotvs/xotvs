@@ -4,6 +4,7 @@
 // Regras do protocolo 2: esforco em bits, reajuste de dificuldade, relogio UTC,
 // recompensa com halving, emissao maxima e enderecos de peer.
 User Function TesteRegras()
+    Local aCp := Nil
     Local nF := 0
     Local aG := Nil
 
@@ -43,6 +44,18 @@ User Function TesteRegras()
     nF += U_XoChk(U_XoEmitido(525600) == 525599 * 5000000000 + 2500000000, "emitido atravessa o halving")
     nF += U_XoChk(U_XoEmitido(99999999) == U_XoEmitido(525600 * 33) .And. U_XoEmitido(525600 * 33) < 5256000000000000, "emissao maxima finita")
     nF += U_XoChk(U_XoXotvs(150000000) == "1.50000000" .And. U_XoXotvs(0) == "0.00000000", "fatias em XOTVS com 8 casas")
+
+    // --- pontos de controle: { {altura, hash}, ... }
+    aCp := { { 10, Replicate("a", 64) }, { 20, Replicate("b", 64) } }
+    nF += U_XoChk(U_XoCheckpointErro(5, Replicate("c", 64), 4, {}) == "", "sem pontos de controle: livre")
+    nF += U_XoChk(U_XoCheckpointErro(10, Replicate("a", 64), 9, aCp) == "", "bloco igual ao ponto de controle")
+    nF += U_XoChk(U_XoCheckpointErro(10, Replicate("c", 64), 9, aCp) == "checkpoint", "bloco diferente na altura do ponto de controle")
+    nF += U_XoChk(U_XoCheckpointErro(15, Replicate("c", 64), 14, aCp) == "", "no ainda abaixo do ultimo ponto: aceita entre pontos")
+    nF += U_XoChk(U_XoCheckpointErro(15, Replicate("c", 64), 20, aCp) == "checkpoint", "no ja passou do ultimo ponto: bifurcacao abaixo dele recusada")
+    nF += U_XoChk(U_XoCheckpointErro(20, Replicate("c", 64), 25, aCp) == "checkpoint", "altura do ultimo ponto com no adiante: recusada")
+    nF += U_XoChk(U_XoCheckpointErro(21, Replicate("c", 64), 25, aCp) == "", "acima do ultimo ponto: reorganizacao normal")
+    nF += U_XoChk(Len(U_XoCheckpoints("10:" + Replicate("a", 64) + ",20:" + Replicate("b", 64))) == 2 .And. U_XoCheckpoints("10:" + Replicate("a", 64))[1][1] == 10, "lista de pontos em texto")
+    nF += U_XoChk(Len(U_XoCheckpoints("")) == 0 .And. Len(U_XoCheckpoints("x:y")) == 0 .And. Len(U_XoCheckpoints("1:abc")) == 0, "lista de pontos invalida: vazia")
 
     // --- enderecos de peer
     nF += U_XoChk(U_XoPeerOk("10.0.0.1:18801") .And. U_XoPeerOk("https://xotvs.exemplo.com") .And. U_XoPeerOk("https://a.b:8443"), "peer host:porta e https")

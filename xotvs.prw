@@ -146,7 +146,7 @@ User Function XoRUtxos(oParam)
     Local aT := {}
     Local nI := Nil
     For nI := 1 To Len(aU)
-        aAdd(aT, aU[nI][1] + ":" + Num(aU[nI][2]) + ":" + Num(aU[nI][3]))
+        aAdd(aT, aU[nI][1] + ":" + Num(aU[nI][2]) + ":" + Num(aU[nI][3]) + ":" + Num(aU[nI][4]))
     Next
     jRet["utxos"] := Junta(aT)
 Return jRet

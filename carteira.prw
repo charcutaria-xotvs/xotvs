@@ -39,6 +39,7 @@ User Function Carteira()
     aU := Utxos(cNo, cEnd)
     If cAcao == "saldo"
         ConOut("saldo=" + Num(SomaU(aU)))
+        ConOut("confirmado=" + Num(Confirmado(aU, AlturaDo(cNo))))
         Return
     EndIf
     Envia(cNo, cNome, cEnd, aU, GetEnv("XOTVS_DESTINO"), GetEnv("XOTVS_VALOR"))
@@ -104,9 +105,34 @@ Static Function Utxos(cNo, cEnd)
     aIt := StrTokArr2(oJ["utxos"], ",", .T.)
     For nI := 1 To Len(aIt)
         aP := StrTokArr2(aIt[nI], ":", .T.)
-        aAdd(aU, { aP[1], Val(aP[2]), Val(aP[3]) })
+        If Len(aP) < 4
+            Erro("no_indisponivel")
+        EndIf
+        aAdd(aU, { aP[1], Val(aP[2]), Val(aP[3]), Val(aP[4]) })
     Next
 Return aU
+
+// Soma das saidas com pelo menos XO_CONFIRMACOES blocos (o da propria saida conta como 1).
+Static Function Confirmado(aU, nTopo)
+    Local nS := 0
+    Local nI := Nil
+    For nI := 1 To Len(aU)
+        If nTopo - aU[nI][4] + 1 >= XO_CONFIRMACOES
+            nS += aU[nI][3]
+        EndIf
+    Next
+Return nS
+
+Static Function AlturaDo(cNo)
+    Local oJ := JsonObject():New()
+    If FWHttpGet(U_XoUrl(cNo) + "/status") != 200
+        Erro("no_indisponivel")
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    If ValType(oJ["altura"]) != "N"
+        Erro("no_indisponivel")
+    EndIf
+Return oJ["altura"]
 
 Static Function SomaU(aU)
     Local nS := 0

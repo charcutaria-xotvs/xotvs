@@ -161,12 +161,15 @@ async function mostraEndereco(end) {
   const r = await json("/utxos/" + end);
   const itens = r.utxos ? r.utxos.split(",") : [];
   const total = itens.reduce((s, u) => s + +u.split(":")[2], 0);
+  const topo = (await json("/status")).altura;
+  const firme = itens.reduce((s, u) => s + (topo - +u.split(":")[3] + 1 >= 6 ? +u.split(":")[2] : 0), 0);
   $("t-detalhe").textContent = "Endereço";
   const d = $("detalhe");
   d.replaceChildren();
   const dl = el("dl");
   dl.append(el("dt", "Endereço"), el("dd", end, { className: "hex" }),
             el("dt", "Saldo"), el("dd", fatiasEmXotvs(total)),
+            el("dt", "Confirmado (6 blocos)"), el("dd", fatiasEmXotvs(firme)),
             el("dt", "Saídas não gastas"), el("dd", itens.length));
   d.append(dl);
 }

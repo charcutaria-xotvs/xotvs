@@ -1,5 +1,7 @@
+.carteira/
 *.db
 *.db-*
+lancamento/testes.log
 *.log
+nucleo.prw.antes-lancamento
 testes/tmp/
-.carteira/
