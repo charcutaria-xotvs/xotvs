@@ -1,6 +1,16 @@
+<p align="center">
+<picture>
+<source media="(prefers-color-scheme: dark)" srcset="docs/img/logo_horizontal_escuro.svg">
+<img src="docs/img/logo_horizontal.svg" alt="charcutaria OTVS: a coruja-de-orelhas feita de salame" width="520">
+</picture>
+</p>
+
 # XOTVS, a criptomoeda da charcutaria OTVS
 
 *Salame, salsicha ou linguiça graúdas e de qualidade é sempre com a XOTVS! Embuta tudo na charcutaria OTVS!*
+
+O nome vem do latim *otus*, a coruja-de-orelhas; a nossa é feita de salame, com a rede de
+barbante no peito, as pontas amarradas da tripa como orelhas e fatias de salame como olhos.
 
 > **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para domingo,
 > 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
