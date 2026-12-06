@@ -21,7 +21,8 @@
   .aviso { margin-top:14px; padding:10px 14px; border-left:3px solid var(--marca); background:var(--cartao); color:var(--suave); }
   .cartoes { display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin-top:20px; }
   .cartao { background:var(--cartao); border:1px solid var(--linha); border-radius:8px; padding:12px 14px; }
-  .cartao b { display:block; font-size:20px; font-variant-numeric:tabular-nums; }
+  .cartao { min-width:0; }
+  .cartao b { display:block; font-size:20px; font-variant-numeric:tabular-nums; overflow-wrap:anywhere; }
   .cartao small { color:var(--suave); }
   form { display:flex; gap:8px; margin-top:24px; }
   input { flex:1; padding:9px 12px; border:1px solid var(--linha); border-radius:6px; background:var(--cartao); color:var(--tinta); font:inherit; }

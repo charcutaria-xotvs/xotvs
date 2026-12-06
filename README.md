@@ -26,6 +26,13 @@ auditoria externa: para uso entre amigos, com valores pequenos.
 - Guia de mineração, carteira e nó: [`docs/PAPER_XOTVS.md`](docs/PAPER_XOTVS.md) ([PDF](docs/PAPER_XOTVS.pdf))
 - Licença: [AGPL-3.0](LICENSE)
 
+| Explorador do nó público | Carteira no navegador |
+|---|---|
+| ![Explorador da rede teste-1 em xotvs.itmix.com.br, com a torneira e os últimos blocos](docs/img/explorador.png) | ![Carteira no navegador: saldo, endereço com QR code para receber, envio com leitura de QR e torneira](docs/img/carteira.png) |
+
+<sub>Telas reais de 2026-12-06: o explorador é o do nó público na rede de teste; a carteira é
+uma carteira de demonstração que recebeu 5 XOTVS da torneira.</sub>
+
 ## Números
 
 | | |
@@ -55,6 +62,8 @@ usam `curl` e `python3`.
 | `carteira.sh` | abre a carteira no navegador (servidor local `carteira_web.prw` + `carteira.html`) |
 | `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar |
 | `carteira_comum.prw` | lógica comum às duas carteiras |
+| `qr.js` | texto dos QR codes da carteira (`xotvs:<endereço>[?valor=<fatias>]`) |
+| `vendor/` | bibliotecas de QR code de terceiros, servidas pela própria carteira ([origem e licenças](vendor/LEIA-ME.md)) |
 | `explorador.html` | explorador servido pelo nó em `GET /` |
 | `instalar.sh` | instala o nó como serviço systemd |
 | `lancamento/` | lançamento da rede comunidade: `lancar.sh`, `genese.prw`, `confere.prw` |
@@ -70,7 +79,11 @@ sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/
 ```
 
 A página cria a chave (na primeira vez), mostra saldo total e confirmado, o endereço para
-receber, envia (com uma tela de revisão antes) e pede moedas à torneira do nó. Ela só existe
+receber (com QR code, que pode já pedir um valor), envia (com uma tela de revisão antes) e
+pede moedas à torneira do nó. Para enviar, dá para ler o QR de quem recebe pela câmera ou de
+uma imagem (foto, print): o destino e o valor são preenchidos e o envio ainda passa pela
+revisão. O QR contém só `xotvs:<endereço>` ou `xotvs:<endereço>?valor=<fatias>`
+(1 XOTVS = 100 000 000 fatias); a leitura aceita também o endereço puro. Ela só existe
 em `127.0.0.1` enquanto o terminal do `carteira.sh` estiver aberto; a chave e a senha não
 saem da máquina, e cada sessão tem um token aleatório que outro site aberto no navegador não
 conhece. Outro nó: `XOTVS_NO=host:porta sh carteira.sh minha`.
@@ -125,7 +138,7 @@ Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco
 ## Testes
 
 ```sh
-sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, reorganização
+sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, reorganização, QR (com node)
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar

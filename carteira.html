@@ -4,7 +4,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'; img-src 'self' data:">
 <title>charcutaria XOTVS · carteira</title>
 <style>
   :root { --fundo:#f7f4ef; --tinta:#2b2420; --suave:#6f645c; --linha:#e2dbd1; --marca:#8c2f1f; --cartao:#fff; --ok:#2f6b3a; }
@@ -33,6 +33,10 @@
   #msg.ok { color:var(--ok); }
   #msg.erro { color:var(--marca); }
   .nota { color:var(--suave); font-size:13px; margin:8px 0 0; }
+  .qrbox { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; margin-top:14px; }
+  .qrbox > div { flex:1; min-width:220px; }
+  #qr { width:208px; height:208px; image-rendering:pixelated; background:#fff; border-radius:8px; border:1px solid var(--linha); }
+  video { width:100%; max-width:440px; border-radius:8px; margin-top:12px; background:#000; }
   [hidden] { display:none !important; }
 </style>
 </head>
@@ -64,10 +68,28 @@
       <h2>Receber</h2>
       <p class="hex" id="endereco"></p>
       <button class="leve" id="b-copiar">Copiar endereço</button>
+      <div class="qrbox">
+        <img id="qr" alt="QR code do endereço desta carteira">
+        <div>
+          <label for="pedir">Pedir um valor (opcional, em XOTVS)</label>
+          <input id="pedir" inputmode="decimal" autocomplete="off" placeholder="por exemplo 2,5">
+          <p class="nota">Quem paga lê este QR com a carteira dele. Conteúdo do QR:</p>
+          <p class="hex nota" id="qr-texto"></p>
+        </div>
+      </div>
     </section>
 
     <section>
       <h2>Enviar</h2>
+      <div class="linha">
+        <button type="button" class="leve" id="b-camera">Ler QR pela câmera</button>
+        <button type="button" class="leve" id="b-imagem">Ler QR de uma imagem</button>
+        <input type="file" id="arq-qr" accept="image/*" hidden>
+      </div>
+      <div id="s-camera" hidden>
+        <video id="video" playsinline muted></video>
+        <div><button type="button" class="leve" id="b-parar">Fechar câmera</button></div>
+      </div>
       <form id="f-enviar">
         <label for="destino">Endereço de destino</label>
         <input id="destino" autocomplete="off" spellcheck="false" placeholder="64 caracteres de 0 a 9 e a a f">
@@ -95,6 +117,9 @@
   <p class="nota">Esta página só funciona neste computador (127.0.0.1) enquanto <code>sh carteira.sh</code>
     estiver aberto. Para fechar a carteira, feche aquele terminal.</p>
 </main>
+<script src="/js/qrcode.js"></script>
+<script src="/js/jsQR.js"></script>
+<script src="/js/qr.js"></script>
 <script>
 "use strict";
 const TOKEN = "__TOKEN__";
@@ -154,6 +179,7 @@ async function atualiza() {
     $("endereco").textContent = estado.endereco;
     $("saldo").textContent = emXotvs(estado.saldo);
     $("confirmado").textContent = emXotvs(estado.confirmado);
+    desenhaQr();
   }
   $("s-torneira").hidden = !(temChave && estado.torneira > 0);
   $("t-valor").textContent = emXotvs(estado.torneira || 0);
@@ -207,6 +233,81 @@ $("b-torneira").onclick = async () => {
   $("b-torneira").disabled = false;
   if (r.ok) aviso("Pedido aceito: " + emXotvs(r.valor) + " chegam no próximo bloco.", true);
   else aviso(erros[r.erro] || "Erro: " + r.erro);
+};
+
+// ---- QR: receber (mostra) e enviar (le pela camera ou de uma imagem)
+function fatiasParaTexto(f) {
+  const s = String(f).padStart(9, "0");
+  const frac = s.slice(-8).replace(/0+$/, "");
+  return s.slice(0, -8).replace(/^0+(?=\d)/, "") + (frac ? "," + frac : "");
+}
+let qrAtual = "";
+function desenhaQr() {
+  if (!estado || !estado.endereco) return;
+  const v = $("pedir").value.trim();
+  const f = v ? paraFatias(v) : "";
+  if (v && !f) { $("qr-texto").textContent = "Valor inválido: use até 8 casas decimais."; return; }
+  const t = XotvsQr.montaQr(estado.endereco, f);
+  if (t === qrAtual) return;
+  qrAtual = t;
+  const q = qrcode(0, "M"); q.addData(t); q.make();
+  $("qr").src = q.createDataURL(6, 16);
+  $("qr-texto").textContent = t;
+}
+$("pedir").oninput = desenhaQr;
+
+function aplicaQr(texto) {
+  const r = XotvsQr.leQr(texto);
+  if (!r) { aviso("Esse QR não é um endereço da XOTVS."); return false; }
+  $("revisao").hidden = true; $("f-enviar").hidden = false;
+  $("destino").value = r.destino;
+  $("valor").value = r.valor ? fatiasParaTexto(r.valor) : "";
+  aviso(r.valor ? "QR lido. Confira destino e valor e clique em Revisar envio."
+                : "QR lido. Preencha o valor e clique em Revisar envio.", true);
+  return true;
+}
+function leDaImagem(fonte, w, h) {
+  const k = Math.min(1, 1600 / Math.max(w, h));
+  const cv = document.createElement("canvas");
+  cv.width = Math.round(w * k); cv.height = Math.round(h * k);
+  const cx = cv.getContext("2d", { willReadFrequently: true });
+  cx.drawImage(fonte, 0, 0, cv.width, cv.height);
+  return jsQR(cx.getImageData(0, 0, cv.width, cv.height).data, cv.width, cv.height);
+}
+let fluxo = null;
+function paraCamera() {
+  if (fluxo) fluxo.getTracks().forEach(t => t.stop());
+  fluxo = null; $("s-camera").hidden = true;
+}
+$("b-camera").onclick = async () => {
+  try {
+    fluxo = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } });
+  } catch (e) { aviso("Não consegui usar a câmera (" + e.name + "). Use a leitura por imagem."); return; }
+  const v = $("video");
+  v.srcObject = fluxo; $("s-camera").hidden = false; await v.play();
+  aviso("Aponte a câmera para o QR.", true);
+  const passo = () => {
+    if (!fluxo) return;
+    if (v.videoWidth) {
+      const q = leDaImagem(v, v.videoWidth, v.videoHeight);
+      if (q && aplicaQr(q.data)) { paraCamera(); return; }
+    }
+    requestAnimationFrame(passo);
+  };
+  passo();
+};
+$("b-parar").onclick = () => { paraCamera(); aviso("", true); };
+$("b-imagem").onclick = () => $("arq-qr").click();
+$("arq-qr").onchange = async ev => {
+  const arq = ev.target.files[0];
+  ev.target.value = "";
+  if (!arq) return;
+  try {
+    const img = await createImageBitmap(arq);
+    const q = leDaImagem(img, img.width, img.height);
+    if (!q) { aviso("Não encontrei um QR nessa imagem."); return; }
+    aplicaQr(q.data);
+  } catch (e) { aviso("Não consegui abrir essa imagem."); }
 };
 
 atualiza();

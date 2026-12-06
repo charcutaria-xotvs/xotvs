@@ -24,6 +24,19 @@ User Function XoWPagina(oParam)
     Local cHtml := MemoRead("carteira.html")
 Return { "__RAW_HTTP__", "text/html; charset=utf-8", StrTran(cHtml, "__TOKEN__", GetEnv("XOTVS_TOKEN")) }
 
+// Codigo do QR, servido daqui (a pagina nao carrega nada da internet). Rotas fixas: so estes tres.
+@Get("/js/qr.js")
+User Function XoWJsQr(oParam)
+Return Js("qr.js")
+
+@Get("/js/qrcode.js")
+User Function XoWJsGera(oParam)
+Return Js("vendor/qrcode.js")
+
+@Get("/js/jsQR.js")
+User Function XoWJsLe(oParam)
+Return Js("vendor/jsQR.js")
+
 @Get("/api/estado")
 User Function XoWEstado(oParam)
     Local jRet := JsonObject():New()
@@ -139,6 +152,9 @@ Static Function Autorizado()
         EndIf
     EndIf
 Return .T.
+
+Static Function Js(cArq)
+Return { "__RAW_HTTP__", "application/javascript; charset=utf-8", MemoRead(cArq) }
 
 Static Function Negado()
 Return { "__RAW_HTTP__", "application/json", '{"ok":false,"erro":"acesso"}', 403 }

@@ -9,22 +9,34 @@ sobe_no 1
 espera 30 "[ \$(curl -s -m 2 http://127.0.0.1:18801/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"altura\"]))') -ge 2 ]" || falha "no nao minerou"
 
 TOK=$(head -c 32 /dev/urandom | sha256sum | cut -c1-64)
-W=http://127.0.0.1:18899
+W=http://127.0.0.1:18879
 sobe_carteira() {
-    (cd "$RAIZ" && XOTVS_CARTEIRA=$1 XOTVS_NO=127.0.0.1:18801 XOTVS_TOKEN=$TOK XOTVS_PORTA=18899 \
+    (cd "$RAIZ" && XOTVS_CARTEIRA=$1 XOTVS_NO=127.0.0.1:18801 XOTVS_TOKEN=$TOK XOTVS_PORTA=18879 \
         exec advplc run carteira_web.prw >> "$TMP/w.log" 2>&1) &
     PID_W=$!
     espera 20 "curl -s -m 2 $W/" || falha "carteira nao subiu (log: $TMP/w.log)"
 }
 para_carteira() { kill $PID_W 2>/dev/null; wait $PID_W 2>/dev/null; }
+PID_W=""; trap 'para_carteira; limpa' EXIT       # carteira de teste nunca fica para tras
+ss -ltn | grep -q '127.0.0.1:18879 ' && falha "porta 18879 ocupada (carteira de teste anterior?)"
 api() { m=$1; c=$2; shift 2; curl -s -m 20 -X "$m" -H "X-Carteira-Token: $TOK" -H 'Content-Type: application/json' "$@" "$W$c"; }
 
 sobe_carteira alice
-ss -ltn | grep -q '127.0.0.1:18899' || falha "carteira nao escuta em 127.0.0.1"
-ss -ltn | grep -E '(\*|0\.0\.0\.0|\[::\]):18899' && falha "carteira escuta em todas as interfaces"
+ss -ltn | grep -q '127.0.0.1:18879' || falha "carteira nao escuta em 127.0.0.1"
+ss -ltn | grep -E '(\*|0\.0\.0\.0|\[::\]):18879' && falha "carteira escuta em todas as interfaces"
 curl -s -m 5 $W/ | grep -q "$TOK" || falha "pagina sem o token da sessao"
 curl -s -m 5 $W/ | grep -q "charcutaria XOTVS" || falha "pagina errada"
 ok "carteira so em 127.0.0.1, pagina com o token da sessao"
+for js in qr.js qrcode.js jsQR.js; do
+    R=$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' $W/js/$js)
+    echo "$R" | grep -q '^200 .*javascript' || falha "js $js: $R"
+done
+curl -s -m 5 $W/js/jsQR.js | cmp -s - "$RAIZ/vendor/jsQR.js" || falha "jsQR.js servido difere do vendor"
+curl -s -m 5 $W/js/qr.js | cmp -s - "$RAIZ/qr.js" || falha "qr.js servido difere"
+for x in outro.js ../carteira.prw; do
+    R=$(curl -s -m 5 -o /dev/null -w "%{content_type}" "$W/js/$x"); echo "$R" | grep -qv javascript || falha "rota js serviu $x"
+done
+ok "codigo do QR servido pela propria carteira, so os tres arquivos"
 
 R=$(curl -s -m 5 -w ' %{http_code}' $W/api/estado); echo "$R" | grep -q '"erro":"acesso".* 403$' || falha "sem token: $R"
 R=$(curl -s -m 5 -w ' %{http_code}' -H "X-Carteira-Token: errado" $W/api/estado); echo "$R" | grep -q ' 403$' || falha "token errado: $R"
