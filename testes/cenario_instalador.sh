@@ -18,7 +18,7 @@ XOTVS_ADVPLC_LINUX_AMD64=$(command -v advplc) sh "$RAIZ/pacotes/empacotar.sh" lo
 P=$(ls "$TMP"/dist/xotvs-*-local-linux-amd64.tar.gz) || falha "pacote linux nao gerado"
 mkdir -p "$TMP/pkg" && tar xzf "$P" -C "$TMP/pkg"
 I=$(ls -d "$TMP"/pkg/xotvs-*)
-for f in instalar.sh desinstalar.sh carteira.sh bin/advplc REDE LICENSE nucleo.prw xotvs.prw carteira_web.prw qr.js vendor/jsQR.js; do
+for f in instalar.sh desinstalar.sh carteira.sh bin/advplc REDE VERSAO LICENSE nucleo.prw xotvs.prw carteira_web.prw qr.js vendor/jsQR.js; do
     [ -e "$I/$f" ] || falha "pacote sem $f"
 done
 [ "$(cat "$I/REDE")" = local ] || falha "REDE do pacote"
@@ -59,6 +59,16 @@ printf '' | XOTVS_INST_SEM_SERVICO=1 XOTVS_INST_PEERS=127.0.0.1:18801 sh "$I/ins
 [ "$(cat "$D/no.json")" = "$J" ] || falha "reinstalar mudou a config"
 [ "$(cart endereco minha | kv endereco)" = "$CM" ] || falha "reinstalar mudou a carteira"
 ok "reinstalar (atualizar) preserva carteira e config sem pedir senha"
+
+# pacote atualizado na origem (ex.: apt upgrade do .deb): o no pega os programas novos ao subir
+echo "versao-nova" > "$I/VERSAO"; echo "// atualizado" >> "$I/xotvs.prw"
+sh "$D/iniciar-no.sh" & PID_I=$!
+espera 30 "cmp -s '$I/VERSAO' '$D/VERSAO'" || falha "o no nao trouxe os programas atualizados da origem"
+cmp -s "$I/xotvs.prw" "$D/xotvs.prw" || falha "xotvs.prw nao foi atualizado"
+espera 30 "curl -s -m 2 http://127.0.0.1:$PORTA/status" || falha "no atualizado nao subiu"
+kill $PID_I; wait $PID_I 2>/dev/null; PID_I=""
+[ "$(cat "$D/no.json")" = "$J" ] || falha "atualizar mudou a config"
+ok "pacote atualizado na origem: o no se atualiza ao subir, config preservada"
 
 XOTVS_INST_SEM_SERVICO=1 sh "$D/desinstalar.sh" > "$TMP/des.log" 2>&1 || falha "desinstalar: $(tail -3 "$TMP/des.log")"
 [ -e "$D" ] || [ -e "$U" ] || [ -e "$HOME/.local/share/applications/charcutaria-xotvs-carteira.desktop" ] && falha "desinstalar deixou arquivos"

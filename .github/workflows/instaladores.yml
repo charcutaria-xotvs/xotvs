@@ -19,7 +19,8 @@ jobs:
           Instaladores da charcutaria XOTVS: ligam um nó que minera para a sua carteira e sobe sozinho a cada login.
 
           - **Windows 10/11 (64 bits):** baixe `xotvs-windows-amd64.exe` e abra. Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": clique em *Mais informações* → *Executar assim mesmo*.
-          - **Linux x86-64:** `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh`
+          - **Debian, Ubuntu, Mint:** baixe `xotvs-linux-amd64.deb` (ARM64: `xotvs-linux-arm64.deb`), rode `sudo apt install ./xotvs-linux-amd64.deb` e abra **Carteira XOTVS** no menu: no primeiro uso ela cria a sua carteira e liga o seu nó.
+          - **Outro Linux x86-64:** `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh`
           - **Linux ARM64:** o mesmo com `xotvs-linux-arm64.tar.gz`.
 
           Confira os arquivos com `SHA256SUMS`. Detalhes no README, seção Instaladores.

@@ -1,0 +1,12 @@
+#!/bin/sh
+# charcutaria XOTVS (pacote .deb). Sem argumentos: no primeiro uso cria a carteira e liga o no
+# deste usuario; depois abre a carteira no navegador. "xotvs desinstalar": para e remove o no
+# deste usuario (a carteira fica).
+set -eu
+D=$HOME/.local/share/charcutaria-xotvs
+if [ "${1:-}" = desinstalar ]; then
+    exec sh "$D/desinstalar.sh"
+fi
+[ -f "$D/no.json" ] || sh /opt/charcutaria-xotvs/instalar.sh
+P=$(sed 's/.*"porta":\([0-9]*\).*/\1/' "$D/no.json")
+XOTVS_NO=127.0.0.1:$P exec sh "$D/carteira.sh" minha

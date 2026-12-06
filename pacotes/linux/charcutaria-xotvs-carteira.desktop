@@ -1,0 +1,7 @@
+[Desktop Entry]
+Type=Application
+Name=Carteira XOTVS
+Comment=Abre a carteira da charcutaria XOTVS (no primeiro uso, cria a carteira e liga o no)
+Exec=xotvs
+Terminal=true
+Categories=Finance;

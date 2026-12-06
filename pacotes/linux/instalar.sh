@@ -32,7 +32,7 @@ fi
 if [ -n "${XOTVS_INST_SEM_SERVICO:-}" ] || ! command -v systemctl > /dev/null; then SC=""; else SC="systemctl --user"; fi
 [ -n "$SC" ] && $SC stop charcutaria-xotvs.service 2> /dev/null || true
 mkdir -p "$D/bin" "$(dirname "$U")" "$(dirname "$A")"
-cp "$ORIG"/*.prw "$ORIG"/*.html "$ORIG"/qr.js "$ORIG"/carteira.sh "$ORIG"/desinstalar.sh "$ORIG"/REDE "$ORIG"/LICENSE "$D/"
+cp "$ORIG"/*.prw "$ORIG"/*.html "$ORIG"/qr.js "$ORIG"/carteira.sh "$ORIG"/desinstalar.sh "$ORIG"/REDE "$ORIG"/VERSAO "$ORIG"/LICENSE "$D/"
 cp -r "$ORIG/vendor" "$D/"
 cp "$ORIG/bin/advplc" "$D/bin/advplc"; chmod 755 "$D/bin/advplc"
 
@@ -56,8 +56,16 @@ PORTA=$(sed 's/.*"porta":\([0-9]*\).*/\1/' "$D/no.json")
 
 cat > "$D/iniciar-no.sh" <<INI
 #!/bin/sh
-# Sobe o no XOTVS deste usuario (chamado pelo servico charcutaria-xotvs).
-cd "$D" && TZ=UTC XOTVS_REDE=\$(cat REDE) XOTVS_CONFIG=no.json exec nice -n 19 bin/advplc run xotvs.prw --db-path "no-\$(cat REDE).db" >> no.log 2>&1
+# Sobe o no XOTVS deste usuario (chamado pelo servico charcutaria-xotvs). Se o pacote de
+# origem mudou (ex.: apt upgrade), traz os programas novos antes; carteira e no.json ficam.
+cd "$D" || exit 1
+O="$ORIG"
+if [ -f "\$O/VERSAO" ] && ! cmp -s "\$O/VERSAO" VERSAO; then
+    cp "\$O"/*.prw "\$O"/*.html "\$O"/qr.js "\$O"/carteira.sh "\$O"/desinstalar.sh "\$O"/REDE "\$O"/LICENSE . \\
+        && cp -r "\$O/vendor" . && cp "\$O/bin/advplc" bin/advplc.novo && mv bin/advplc.novo bin/advplc \\
+        && cp "\$O/VERSAO" VERSAO
+fi
+TZ=UTC XOTVS_REDE=\$(cat REDE) XOTVS_CONFIG=no.json exec nice -n 19 bin/advplc run xotvs.prw --db-path "no-\$(cat REDE).db" >> no.log 2>&1
 INI
 cat > "$U" <<UNIT
 [Unit]

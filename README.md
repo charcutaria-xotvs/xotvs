@@ -123,8 +123,9 @@ programas e preserva carteira e configuração; desinstalar remove o nó e **pre
 | Sistema | Baixar | Como instalar |
 |---|---|---|
 | Windows 10/11 (64 bits) | [xotvs-windows-amd64.exe](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) | abra o instalador (não pede administrador). Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": *Mais informações* → *Executar assim mesmo*. Instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar |
-| Linux x86-64 | [xotvs-linux-amd64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz) | `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh` |
-| Linux ARM64 | [xotvs-linux-arm64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.tar.gz) | o mesmo, com `xotvs-linux-arm64.tar.gz` |
+| Debian, Ubuntu, Mint (x86-64) | [xotvs-linux-amd64.deb](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb) | `curl -L -o xotvs.deb https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb && sudo apt install ./xotvs.deb`; depois abra **Carteira XOTVS** no menu (ou rode `xotvs`): no primeiro uso cria a sua carteira e liga o seu nó. Atualizações chegam ao reinstalar um `.deb` novo e valem no próximo login. ARM64: [xotvs-linux-arm64.deb](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.deb) |
+| Outro Linux x86-64 | [xotvs-linux-amd64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz) | `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh` |
+| Outro Linux ARM64 | [xotvs-linux-arm64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.tar.gz) | o mesmo, com `xotvs-linux-arm64.tar.gz` |
 
 No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
 `loginctl enable-linger $USER`). Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Até o
@@ -168,7 +169,8 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
-sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, desinstala
+sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
+sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)
 sh testes/cenario_peers.sh       # anúncio, troca de peers, nó sem endereço, rede errada
 sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (~3 min)
 ```

@@ -1,0 +1,10 @@
+#!/bin/sh
+# O no de cada usuario roda de uma copia em ~/.local/share/charcutaria-xotvs e continua
+# depois de remover o pacote; a carteira fica em ~/.advpp/keys.
+set -e
+if [ "$1" = remove ]; then
+    echo "charcutaria XOTVS: para parar o no de um usuario, ele roda (antes ou depois):"
+    echo "  sh ~/.local/share/charcutaria-xotvs/desinstalar.sh"
+    echo "A carteira de cada usuario continua em ~/.advpp/keys."
+fi
+exit 0
