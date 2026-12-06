@@ -1,0 +1,33 @@
+#!/bin/sh
+# Instalador de um comando da charcutaria XOTVS para Linux e macOS:
+#   curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh
+# Baixa da ultima release o pacote do seu sistema e processador, confere a soma SHA-256 e roda o
+# instalador dele (cria a carteira, pedindo a senha, e liga o no a cada login). Rodar de novo
+# atualiza; carteira e configuracao ficam.
+# Variaveis opcionais: XOTVS_BASE (de onde baixar), XOTVS_ENTRADA (de onde ler a senha; padrao o
+# terminal, ja que a entrada padrao e este script quando ele vem por "| sh").
+set -eu
+case "$(uname -s)" in
+    Linux) SO=linux ;;
+    Darwin) SO=macos ;;
+    *) echo "sistema nao suportado: $(uname -s) (no Windows, use o instalador .exe)"; exit 1 ;;
+esac
+case "$(uname -m)" in
+    x86_64 | amd64) ARQ=amd64 ;;
+    aarch64 | arm64) ARQ=arm64 ;;
+    *) echo "processador nao suportado: $(uname -m)"; exit 1 ;;
+esac
+BASE=${XOTVS_BASE:-https://github.com/charcutaria-xotvs/xotvs/releases/latest/download}
+ENTRADA=${XOTVS_ENTRADA:-/dev/tty}
+PAC=xotvs-$SO-$ARQ.tar.gz
+command -v curl > /dev/null || { echo "instale o curl e rode de novo"; exit 1; }
+T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
+echo "charcutaria XOTVS: baixando $PAC..."
+curl -fsSL -o "$T/$PAC" "$BASE/$PAC" && curl -fsSL -o "$T/SHA256SUMS" "$BASE/SHA256SUMS" \
+    || { echo "nao consegui baixar de $BASE"; exit 1; }
+ESPERADA=$(grep " $PAC\$" "$T/SHA256SUMS" | cut -d' ' -f1)
+if command -v sha256sum > /dev/null; then OBTIDA=$(sha256sum "$T/$PAC" | cut -d' ' -f1)
+else OBTIDA=$(shasum -a 256 "$T/$PAC" | cut -d' ' -f1); fi
+[ -n "$ESPERADA" ] && [ "$ESPERADA" = "$OBTIDA" ] || { echo "soma SHA-256 nao confere: pacote corrompido ou adulterado; nada foi instalado"; exit 1; }
+tar xzf "$T/$PAC" -C "$T"
+sh "$T"/xotvs-*/instalar.sh < "$ENTRADA"

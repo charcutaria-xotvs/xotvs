@@ -15,7 +15,7 @@ espera 30 "[ \$(curl -s -m 2 http://127.0.0.1:18801/status | python3 -c 'import 
 
 XOTVS_ADVPLC_LINUX_AMD64=$(command -v advplc) sh "$RAIZ/pacotes/empacotar.sh" local "$TMP/dist" > "$TMP/emp.log" 2>&1 \
     || falha "empacotar: $(tail -3 "$TMP/emp.log")"
-P=$(ls "$TMP"/dist/xotvs-*-local-linux-amd64.tar.gz) || falha "pacote linux nao gerado"
+P=$(ls "$TMP"/dist/xotvs-linux-amd64.tar.gz) || falha "pacote linux nao gerado"
 mkdir -p "$TMP/pkg" && tar xzf "$P" -C "$TMP/pkg"
 I=$(ls -d "$TMP"/pkg/xotvs-*)
 for f in instalar.sh desinstalar.sh carteira.sh bin/advplc REDE VERSAO LICENSE nucleo.prw xotvs.prw carteira_web.prw qr.js vendor/jsQR.js; do

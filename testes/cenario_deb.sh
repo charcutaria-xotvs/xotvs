@@ -12,7 +12,7 @@ CS=$(cart gerar semente | kv endereco)
 cfg 1 true "$CS"; sobe_no 1
 XOTVS_ADVPLC_LINUX_AMD64=$(command -v advplc) sh "$RAIZ/pacotes/empacotar.sh" local "$TMP/dist" > "$TMP/emp.log" 2>&1 \
     || falha "empacotar: $(tail -3 "$TMP/emp.log")"
-DEB=$(ls "$TMP"/dist/charcutaria-xotvs_*_amd64.deb) || falha ".deb nao gerado"
+DEB=$(ls "$TMP"/dist/xotvs-linux-amd64.deb) || falha ".deb nao gerado"
 [ "$(dpkg-deb -f "$DEB" Package)" = charcutaria-xotvs ] || falha "Package"
 V=$(dpkg-deb -f "$DEB" Version); case "$V" in *~local) ;; *) falha "Version $V";; esac
 dpkg-deb -c "$DEB" | grep -q "./opt/charcutaria-xotvs/bin/advplc" || falha "deb sem advplc"

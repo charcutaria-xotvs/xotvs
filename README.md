@@ -4,8 +4,9 @@
 > 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
 > pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
 > ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
-> (as moedas dela não valem nada e ela termina no lançamento). Para entrar sem complicação, use os
-> [instaladores](#instaladores) para Windows e Linux; ou, à mão: instale o `advplc`
+> (as moedas dela não valem nada e ela termina no lançamento). Para entrar sem complicação: no Linux e no macOS,
+> `curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh`; no Windows, o
+> [instalador](#instaladores); ou, à mão: instale o `advplc`
 > (X-Polio ≥ 6.1.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
 > torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
@@ -120,19 +121,34 @@ abre pelo atalho **Carteira XOTVS**, que pede a senha e usa o nó local. Reinsta
 programas e preserva carteira e configuração; desinstalar remove o nó e **preserva** a carteira
 (`~/.advpp/keys/minha.*.json`; no Windows, `%USERPROFILE%\.advpp\keys`).
 
-| Sistema | Baixar | Como instalar |
-|---|---|---|
-| Windows 10/11 (64 bits) | [xotvs-windows-amd64.exe](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) | abra o instalador (não pede administrador). Por não ser assinado, o Windows pode avisar "O Windows protegeu o computador": *Mais informações* → *Executar assim mesmo*. Instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar |
-| Debian, Ubuntu, Mint (x86-64) | [xotvs-linux-amd64.deb](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb) | `curl -L -o xotvs.deb https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb && sudo apt install ./xotvs.deb`; depois abra **Carteira XOTVS** no menu (ou rode `xotvs`): no primeiro uso cria a sua carteira e liga o seu nó. Atualizações chegam ao reinstalar um `.deb` novo e valem no próximo login. ARM64: [xotvs-linux-arm64.deb](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.deb) |
-| Outro Linux x86-64 | [xotvs-linux-amd64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz) | `curl -L -o x.tgz https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz && tar xzf x.tgz && sh xotvs-*/instalar.sh` |
-| Outro Linux ARM64 | [xotvs-linux-arm64.tar.gz](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.tar.gz) | o mesmo, com `xotvs-linux-arm64.tar.gz` |
+**Linux e macOS, um comando** (detecta sistema e processador, baixa o pacote certo, confere a
+soma SHA-256 e instala; rodar de novo atualiza):
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh
+```
+
+**Windows:** baixe e abra o [instalador](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) (não pede administrador;
+instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar). Por não ser
+assinado, o Windows pode avisar "O Windows protegeu o computador": *Mais informações* →
+*Executar assim mesmo*.
+
+**Debian, Ubuntu, Mint** também têm `.deb`: `curl -L -o xotvs.deb https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb && sudo apt install ./xotvs.deb`
+(ARM64: `xotvs-linux-arm64.deb`); depois abra **Carteira XOTVS** no menu (ou rode `xotvs`): no
+primeiro uso cria a sua carteira e liga o seu nó. Um `.deb` novo atualiza o nó no próximo login.
+
+Pacotes avulsos: [Linux x86-64](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.tar.gz), [Linux ARM64](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-arm64.tar.gz),
+[macOS Apple Silicon](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-macos-arm64.tar.gz), [macOS Intel](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-macos-amd64.tar.gz)
+(`tar xzf` e `sh xotvs-*/instalar.sh`).
 
 No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
-`loginctl enable-linger $USER`). Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Até o
+`loginctl enable-linger $USER`); no macOS, o LaunchAgent `com.charcutaria.xotvs`, e a carteira abre pelo
+atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Até o
 lançamento os instaladores entram na rede de teste; no lançamento saem os da rede comunidade.
 
 Gerar os pacotes: `sh pacotes/empacotar.sh <rede> <saída>` com o `advplc` de cada alvo em
-`XOTVS_ADVPLC_LINUX_AMD64`, `XOTVS_ADVPLC_LINUX_ARM64` e `XOTVS_ADVPLC_WINDOWS_AMD64` (o
+`XOTVS_ADVPLC_LINUX_AMD64`, `XOTVS_ADVPLC_LINUX_ARM64`, `XOTVS_ADVPLC_DARWIN_AMD64`,
+`XOTVS_ADVPLC_DARWIN_ARM64` e `XOTVS_ADVPLC_WINDOWS_AMD64` (o
 Windows precisa do `makensis`).
 
 ## Nó
@@ -171,6 +187,7 @@ sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, envia
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)
+sh testes/cenario_script.sh      # instalador de um comando (soma SHA-256) e ramo macOS simulado
 sh testes/cenario_peers.sh       # anúncio, troca de peers, nó sem endereço, rede errada
 sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (~3 min)
 ```

@@ -1,6 +1,7 @@
 #!/bin/sh
-# Instala a charcutaria XOTVS para este usuario: um no que sobe sozinho com a sessao (servico
-# systemd de usuario, prioridade minima, escuta so em 127.0.0.1) e minera para a carteira
+# Instala a charcutaria XOTVS para este usuario (Linux ou macOS): um no que sobe sozinho com a
+# sessao (servico systemd de usuario no Linux, LaunchAgent no macOS; prioridade minima, escuta so
+# em 127.0.0.1) e minera para a carteira
 # "minha", criada aqui se ainda nao existir. A carteira abre pelo atalho "Carteira XOTVS",
 # que pede a senha; a senha nunca fica gravada.
 # Rodar de novo atualiza os programas e preserva carteira e configuracao.
@@ -10,6 +11,9 @@ ORIG=$(cd "$(dirname "$0")" && pwd)
 D=$HOME/.local/share/charcutaria-xotvs
 U=$HOME/.config/systemd/user/charcutaria-xotvs.service
 A=$HOME/.local/share/applications/charcutaria-xotvs-carteira.desktop
+SO=${XOTVS_INST_SO:-$(uname -s)}
+PL=$HOME/Library/LaunchAgents/com.charcutaria.xotvs.plist
+CMD="$HOME/Applications/Carteira XOTVS.command"
 REDE=$(cat "$ORIG/REDE")
 CART=minha
 
@@ -29,9 +33,14 @@ if [ ! -f "$HOME/.advpp/keys/$CART.private.json" ] && [ ! -f "$D/no.json" ]; the
     [ "$(pede_senha 'Repita a senha: ')" = "$SENHA" ] || { echo "as senhas nao conferem"; exit 1; }
 fi
 
-if [ -n "${XOTVS_INST_SEM_SERVICO:-}" ] || ! command -v systemctl > /dev/null; then SC=""; else SC="systemctl --user"; fi
+SC=""; LC=""
+if [ -z "${XOTVS_INST_SEM_SERVICO:-}" ]; then
+    if [ "$SO" = Darwin ]; then LC="gui/$(id -u)"
+    elif command -v systemctl > /dev/null; then SC="systemctl --user"; fi
+fi
 [ -n "$SC" ] && $SC stop charcutaria-xotvs.service 2> /dev/null || true
-mkdir -p "$D/bin" "$(dirname "$U")" "$(dirname "$A")"
+[ -n "$LC" ] && launchctl bootout "$LC/com.charcutaria.xotvs" 2> /dev/null || true
+mkdir -p "$D/bin"
 cp "$ORIG"/*.prw "$ORIG"/*.html "$ORIG"/qr.js "$ORIG"/carteira.sh "$ORIG"/desinstalar.sh "$ORIG"/REDE "$ORIG"/VERSAO "$ORIG"/LICENSE "$D/"
 cp -r "$ORIG/vendor" "$D/"
 cp "$ORIG/bin/advplc" "$D/bin/advplc"; chmod 755 "$D/bin/advplc"
@@ -47,7 +56,8 @@ END=$(roda endereco | sed -n 's/^endereco=//p' | head -1)
 
 if [ ! -f "$D/no.json" ]; then
     PORTA=18810
-    while command -v ss > /dev/null && ss -ltn | grep -q "[:.]$PORTA "; do PORTA=$((PORTA + 1)); done
+    ocupada() { if command -v ss > /dev/null; then ss -ltn | grep -q "[:.]$1 "; else nc -z 127.0.0.1 "$1" 2> /dev/null; fi; }
+    while ocupada "$PORTA"; do PORTA=$((PORTA + 1)); done
     PEERS=$(printf '%s' "${XOTVS_INST_PEERS:-https://xotvs.itmix.com.br}" | sed 's/[^,][^,]*/"&"/g')
     printf '{"porta":%s,"eu":"","escutar":"127.0.0.1","peers":[%s],"endereco_minerador":"%s","minerar":true}\n' \
         "$PORTA" "$PEERS" "$END" > "$D/no.json"
@@ -67,7 +77,31 @@ if [ -f "\$O/VERSAO" ] && ! cmp -s "\$O/VERSAO" VERSAO; then
 fi
 TZ=UTC XOTVS_REDE=\$(cat REDE) XOTVS_CONFIG=no.json exec nice -n 19 bin/advplc run xotvs.prw --db-path "no-\$(cat REDE).db" >> no.log 2>&1
 INI
-cat > "$U" <<UNIT
+if [ "$SO" = Darwin ]; then
+    mkdir -p "$(dirname "$PL")" "$(dirname "$CMD")"
+    cat > "$PL" <<PLIST
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>Label</key><string>com.charcutaria.xotvs</string>
+    <key>ProgramArguments</key><array><string>/bin/sh</string><string>$D/iniciar-no.sh</string></array>
+    <key>RunAtLoad</key><true/>
+    <key>KeepAlive</key><dict><key>SuccessfulExit</key><false/></dict>
+    <key>ThrottleInterval</key><integer>30</integer>
+    <key>ProcessType</key><string>Background</string>
+    <key>Nice</key><integer>19</integer>
+</dict>
+</plist>
+PLIST
+    printf '#!/bin/sh\n# Abre a carteira XOTVS (pede a senha); feche esta janela para fechar a carteira.\nXOTVS_NO=127.0.0.1:%s exec sh "%s/carteira.sh" %s\n' \
+        "$PORTA" "$D" "$CART" > "$CMD"
+    chmod 755 "$CMD"
+    [ -n "$LC" ] && launchctl bootstrap "$LC" "$PL"
+    ATALHO="o atalho \"Carteira XOTVS\" na pasta Aplicativos da sua pasta pessoal (~/Applications)"
+else
+    mkdir -p "$(dirname "$U")" "$(dirname "$A")"
+    cat > "$U" <<UNIT
 [Unit]
 Description=No charcutaria XOTVS (rede $REDE)
 After=network-online.target
@@ -83,7 +117,7 @@ RestartSec=30
 [Install]
 WantedBy=default.target
 UNIT
-cat > "$A" <<DESK
+    cat > "$A" <<DESK
 [Desktop Entry]
 Type=Application
 Name=Carteira XOTVS
@@ -92,12 +126,14 @@ Exec=env XOTVS_NO=127.0.0.1:$PORTA sh $D/carteira.sh $CART
 Terminal=true
 Categories=Finance;
 DESK
-if [ -n "$SC" ]; then
-    $SC daemon-reload && $SC enable --now charcutaria-xotvs.service
+    if [ -n "$SC" ]; then
+        $SC daemon-reload && $SC enable --now charcutaria-xotvs.service
+    fi
+    ATALHO="o atalho \"Carteira XOTVS\" no menu de aplicativos"
 fi
 echo
 echo "Pronto. Sua carteira: $END"
 echo "O no sobe sozinho a cada login, em http://127.0.0.1:$PORTA/ (explorador), e minera para essa carteira."
-echo "Abra a carteira pelo atalho \"Carteira XOTVS\" no menu de aplicativos."
-echo "Para o no rodar mesmo sem login: loginctl enable-linger $(id -un)"
+echo "Abra a carteira por $ATALHO."
+[ "$SO" = Darwin ] || echo "Para o no rodar mesmo sem login: loginctl enable-linger $(id -un)"
 echo "Desinstalar: sh $D/desinstalar.sh (a carteira fica em $HOME/.advpp/keys)"
