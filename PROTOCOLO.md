@@ -162,6 +162,8 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens) |
 | `GET /peers`, `POST /peers` | lista; `{"peer": endereço}` entra na fila e é conferido antes de ser guardado |
 | `GET /utxos/{endereco}` | `txid:indice:valor:altura` (altura do bloco que criou a saída), separados por vírgula |
+| `GET /torneira` | `ativa`; se ativa, `valor`, `por_dia`, `hoje`, `saldo` e `endereco` da torneira |
+| `POST /torneira` | `{"endereco": hex}`: paga `valor` no próximo bloco; recusa com `sem_torneira`, `endereco`, `limite` (endereço ou conexão já pediu hoje, dia UTC, ou excesso de escritas) ou `esgotada` (`por_dia` atingido) |
 | `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
 | `GET /` | explorador |
 

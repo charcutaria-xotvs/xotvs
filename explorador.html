@@ -46,8 +46,7 @@
 <header>
   <h1>charcutaria <span>XOTVS</span></h1>
   <p class="sub">Explorador da rede <code id="rede">…</code> · nó <code id="versao">…</code></p>
-  <p class="aviso">Criptomoeda de estudo, de código aberto (AGPLv3). Rede de teste: as moedas não têm valor
-    e a cadeia pode ser reiniciada.</p>
+  <p class="aviso" id="aviso">Criptomoeda pequena, de código aberto (AGPLv3).</p>
   <div class="cartoes">
     <div class="cartao"><small>Altura</small><b id="c-altura">…</b></div>
     <div class="cartao"><small>Dificuldade</small><b id="c-bits">…</b></div>
@@ -64,6 +63,15 @@
 <main>
   <h2 id="t-detalhe"></h2>
   <div id="detalhe"></div>
+  <section id="torneira" hidden>
+    <h2>Torneira</h2>
+    <p class="sub" id="t-info"></p>
+    <form id="f-torneira">
+      <input id="t-end" placeholder="Seu endereço (64 caracteres hex)" autocomplete="off">
+      <button>Pedir moedas</button>
+    </form>
+    <p id="t-res" role="status"></p>
+  </section>
   <h2>Últimos blocos</h2>
   <table>
     <thead><tr><th>Altura</th><th>Horário (UTC)</th><th>Bits</th><th>Txs</th><th>Minerador</th></tr></thead>
@@ -114,6 +122,9 @@ async function atualiza() {
   try {
     const [st, sup] = await Promise.all([json("/status"), json("/supply")]);
     $("rede").textContent = st.rede;
+    $("aviso").textContent = st.rede.startsWith("teste")
+      ? "Criptomoeda pequena, de código aberto (AGPLv3). Rede de teste: as moedas não têm valor e a cadeia termina no lançamento da rede comunidade."
+      : "Criptomoeda pequena, de código aberto (AGPLv3), sem auditoria externa: use entre amigos, com valores pequenos. Pagamento firme com 6 confirmações.";
     $("versao").textContent = st.versao;
     $("c-altura").textContent = st.altura.toLocaleString("pt-BR");
     $("c-bits").textContent = st.bits + " bits" + (st.proximos_bits !== st.bits ? " → " + st.proximos_bits : "");
@@ -181,7 +192,32 @@ $("busca").onsubmit = ev => {
   else if (/^\d{1,15}$/.test(q)) mostraBloco(+q);
 };
 
+const erros = { limite: "Já houve um pedido deste endereço ou desta conexão hoje.", esgotada: "A torneira atingiu o limite de hoje. Volte amanhã.",
+  endereco: "Endereço inválido: são 64 caracteres de 0 a 9 e a a f.", ocupado: "Nó ocupado. Tente de novo em instantes." };
+async function torneira() {
+  try {
+    const t = await json("/torneira");
+    if (!t.ativa) return;
+    $("torneira").hidden = false;
+    $("t-info").textContent = `Dá ${fatiasEmXotvs(t.valor)} por endereço por dia, para quem quer começar sem minerar. ` +
+      `Saldo da torneira: ${fatiasEmXotvs(t.saldo)} · pedidos hoje: ${t.hoje} de ${t.por_dia}.`;
+  } catch (e) { /* no sem torneira */ }
+}
+$("f-torneira").onsubmit = async ev => {
+  ev.preventDefault();
+  const end = $("t-end").value.trim().toLowerCase();
+  $("t-res").textContent = "Enviando…";
+  try {
+    const r = await fetch("/torneira", { method: "POST", headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ endereco: end }) }).then(x => x.json());
+    $("t-res").textContent = r.ok ? `Pedido aceito: ${fatiasEmXotvs(r.valor)} chegam no próximo bloco.`
+                                  : (erros[r.erro] || "Pedido recusado: " + r.erro);
+    torneira();
+  } catch (e) { $("t-res").textContent = "Nó indisponível."; }
+};
+
 atualiza();
+torneira();
 setInterval(atualiza, 30000);
 </script>
 </body>

@@ -1,7 +1,9 @@
-.carteira/
 *.db
 *.db-*
-lancamento/testes.log
-*.log
-nucleo.prw.antes-lancamento
 testes/tmp/
+.superpowers/
+.carteira/
+homelab/
+*.log
+lancamento/testes.log
+nucleo.prw.antes-lancamento

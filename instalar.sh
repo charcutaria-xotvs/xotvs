@@ -18,7 +18,7 @@ else
     DIR="$HOME/.local/share/xotvs"; UNIDADES="$HOME/.config/systemd/user"; ALVO=default.target; SC="systemctl --user"
 fi
 mkdir -p "$DIR" "$UNIDADES"
-cp nucleo.prw cadeia.prw xotvs.prw carteira.prw explorador.html "$DIR/"
+cp nucleo.prw cadeia.prw xotvs.prw carteira.prw carteira_comum.prw explorador.html "$DIR/"
 cp "$CFG" "$DIR/$NOME.json"
 cat > "$UNIDADES/xotvs.service" <<UNIT
 [Unit]
@@ -30,7 +30,8 @@ StartLimitBurst=5
 
 [Service]
 WorkingDirectory=$DIR
-Environment=TZ=UTC XOTVS_REDE=$REDE XOTVS_CONFIG=$NOME.json
+Environment=TZ=UTC HOME=$HOME XOTVS_REDE=$REDE XOTVS_CONFIG=$NOME.json
+EnvironmentFile=-$DIR/$NOME.env
 ExecStart=$ADVPLC run xotvs.prw --db-path $NOME-$REDE.db
 Nice=19
 Restart=on-failure

@@ -151,6 +151,62 @@ User Function XoRUtxos(oParam)
     jRet["utxos"] := Junta(aT)
 Return jRet
 
+// Torneira: com "torneira": {"chave", "valor", "por_dia"} no config, o no paga "valor"
+// fatias da chave "chave" (senha em <CHAVE>_PQ_PASS) a quem pedir: um pedido por endereco
+// e por IP publico por dia (UTC), no maximo "por_dia" pedidos no dia. O pagamento sai pelo
+// job, um de cada vez, sem reusar saida ja gasta na mempool.
+@Get("/torneira")
+User Function XoRTorneira(oParam)
+    Local jRet := JsonObject():New()
+    Local oT := Torneira()
+    jRet["ativa"] := oT != Nil
+    If oT != Nil
+        jRet["valor"] := oT["valor"]
+        jRet["por_dia"] := oT["por_dia"]
+        jRet["endereco"] := oT["endereco"]
+        jRet["saldo"] := SomaUtxos(U_XoUtxosDe(oT["endereco"]))
+        jRet["hoje"] := PedidosHoje()
+    EndIf
+Return jRet
+
+@Post("/torneira")
+User Function XoRPedeTorneira(oParam)
+    Local jRet := JsonObject():New()
+    Local oT := Torneira()
+    Local cEnd := oParam:ENDERECO
+    Local cIp := IpPublico()
+    Local cDia := Left(U_XoAgoraUTC(), 8)
+    If oT == Nil
+        Return Recusa("sem_torneira")
+    EndIf
+    If Limitado(cIp)
+        Return Recusa("limite")
+    EndIf
+    If ValType(cEnd) != "C" .Or. !EhHex64(cEnd)
+        Return Recusa("endereco")
+    EndIf
+    // ponytail: confere-e-grava sem trava; dois pedidos simultaneos do mesmo endereco podem
+    // passar juntos (custa um pagamento a mais, nunca gasto duplo)
+    If Len(TCSqlQuery("SELECT 1 AS X FROM torneira WHERE dia = '" + cDia + "' AND endereco = '" + cEnd + "'")) > 0
+        Return Recusa("limite")
+    EndIf
+    If !Empty(cIp) .And. EhIp(cIp) .And. Len(TCSqlQuery("SELECT 1 AS X FROM torneira WHERE dia = '" + cDia + "' AND ip = '" + cIp + "'")) > 0
+        Return Recusa("limite")
+    EndIf
+    If PedidosHoje() >= oT["por_dia"]
+        Return Recusa("esgotada")
+    EndIf
+    jRet := Enfileira("torneira", cEnd, "")
+    If jRet["ok"] != .T.
+        Return jRet
+    EndIf
+    If !EhIp(cIp)
+        cIp := ""
+    EndIf
+    TCSqlExec("INSERT INTO torneira (endereco, ip, dia) VALUES ('" + cEnd + "', '" + cIp + "', '" + cDia + "')")
+    jRet["valor"] := oT["valor"]
+Return jRet
+
 // Emissao: todas as moedas emitidas circulam (nao ha reserva nem queima).
 @Get("/supply")
 User Function XoRSupply(oParam)
@@ -246,6 +302,10 @@ Static Function ProcessaFila(cEu)
         TCSqlExec("DELETE FROM fila WHERE seq = " + cValToChar(aR[nI]["S"]))
         If aR[nI]["T"] == "peer"
             AdicionaPeer(aR[nI]["X"], cEu)
+            Loop
+        EndIf
+        If aR[nI]["T"] == "torneira"
+            PagaTorneira(aR[nI]["X"], cEu)
             Loop
         EndIf
         If aR[nI]["T"] == "bloco"
@@ -441,6 +501,69 @@ Static Function Limitado(cIp)
         "ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN janela = " + Num(nJanela) + " THEN n + 1 ELSE 1 END, janela = " + Num(nJanela))
     aR := TCSqlQuery("SELECT n AS N FROM limite WHERE ip = '" + cIp + "'")
 Return Len(aR) > 0 .And. Val(cValToChar(aR[1]["N"])) > XO_LIMITE
+
+// Config da torneira com o endereco dela, ou Nil se o no nao tem torneira.
+Static Function Torneira()
+    Local oCfg := LeConfig(GetEnv("XOTVS_CONFIG"))
+    Local oT := Nil
+    If oCfg == Nil .Or. ValType(oCfg["torneira"]) != "J"
+        Return Nil
+    EndIf
+    oT := oCfg["torneira"]
+    If ValType(oT["chave"]) != "C" .Or. ValType(oT["valor"]) != "N" .Or. oT["valor"] <= 0 .Or. ValType(oT["por_dia"]) != "N"
+        Return Nil
+    EndIf
+    If Empty(U_XoChavePub(oT["chave"]))
+        Return Nil
+    EndIf
+    oT["endereco"] := U_XoEndereco(U_XoChavePub(oT["chave"]))
+Return oT
+
+Static Function PedidosHoje()
+Return Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM torneira WHERE dia = '" + Left(U_XoAgoraUTC(), 8) + "'")[1]["N"]))
+
+Static Function PagaTorneira(cEnd, cEu)
+    Local oT := Torneira()
+    Local aP := Nil
+    Local cTx := ""
+    Local cRes := ""
+    If oT == Nil
+        Return
+    EndIf
+    aP := U_XoPagamento(U_XoUtxosDe(oT["endereco"]), U_XoGastosMempool(), cEnd, oT["valor"], oT["endereco"])
+    If aP == Nil
+        ConOut("torneira sem saldo livre para " + cEnd)
+        Return
+    EndIf
+    cTx := U_XoTxTexto(U_XoAssina({ aP[1], aP[2], 0 }, oT["chave"]))
+    cRes := U_XoAceitaTx(cTx)
+    If cRes != "aceito"
+        ConOut("torneira: pagamento para " + cEnd + " recusado (" + cRes + ")")
+        Return
+    EndIf
+    U_XoPropaga("tx", cTx, "", cEu)
+Return
+
+Static Function SomaUtxos(aU)
+    Local nS := 0
+    Local nI := Nil
+    For nI := 1 To Len(aU)
+        nS += aU[nI][3]
+    Next
+Return nS
+
+// IPv4 ou IPv6 so com os caracteres que um IP tem (o valor vai para o SQL).
+Static Function EhIp(cIp)
+    Local nI := Nil
+    If Empty(cIp) .Or. Len(cIp) > 45
+        Return .F.
+    EndIf
+    For nI := 1 To Len(cIp)
+        If !(SubStr(cIp, nI, 1) $ "0123456789abcdefABCDEF.:")
+            Return .F.
+        EndIf
+    Next
+Return .T.
 
 Static Function Recusa(cErro)
     Local jRet := JsonObject():New()

@@ -19,6 +19,7 @@ User Function XoBancoInicia()
     TCSqlExec("CREATE TABLE IF NOT EXISTS fila (seq INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, texto TEXT, origem TEXT)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS peers (endereco TEXT PRIMARY KEY, falhas INTEGER DEFAULT 0)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT)")
+    TCSqlExec("CREATE TABLE IF NOT EXISTS torneira (endereco TEXT, ip TEXT, dia TEXT)")
     If U_XoRede() == Nil
         Return "rede"
     EndIf
@@ -275,6 +276,19 @@ User Function XoUtxosDe(cEndereco)
         aAdd(aU, { aR[nI]["T"], Val(cValToChar(aR[nI]["I"])), Val(cValToChar(aR[nI]["V"])), Val(cValToChar(aR[nI]["A"])) })
     Next
 Return aU
+
+// Saidas gastas pelas txs da mempool, como "txid:indice".
+User Function XoGastosMempool()
+    Local aM := U_XoMempool(XO_MAX_MEMPOOL)
+    Local aG := {}
+    Local nI := Nil
+    Local nJ := Nil
+    For nI := 1 To Len(aM)
+        For nJ := 1 To Len(aM[nI][TX_ENT])
+            aAdd(aG, aM[nI][TX_ENT][nJ][E_TXID] + ":" + Num(aM[nI][TX_ENT][nJ][E_IDX]))
+        Next
+    Next
+Return aG
 
 // Textos dos blocos da cadeia ativa a partir de nAltura, em ordem crescente.
 User Function XoBlocosDesde(nAltura, nMax)

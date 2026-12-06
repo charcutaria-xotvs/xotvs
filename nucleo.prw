@@ -87,6 +87,33 @@ User Function XoRede()
 Return { "teste-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
     { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} }, {} }
 
+// Entradas e saidas de um pagamento de nValor para cDestino: junta as saidas de aU
+// ({txid, indice, valor, altura}) na ordem dada, pulando as de aGastos ("txid:indice", ja
+// gastas por tx pendente), e devolve o troco para cTroco. Nil se nao cobrir o valor.
+User Function XoPagamento(aU, aGastos, cDestino, nValor, cTroco)
+    Local aEnt := {}
+    Local aSai := {}
+    Local nJunto := 0
+    Local nI := Nil
+    For nI := 1 To Len(aU)
+        If nJunto >= nValor
+            Exit
+        EndIf
+        If aScan(aGastos, aU[nI][1] + ":" + Num(aU[nI][2])) > 0
+            Loop
+        EndIf
+        aAdd(aEnt, { aU[nI][1], aU[nI][2], "", "" })
+        nJunto += aU[nI][3]
+    Next
+    If nJunto < nValor
+        Return Nil
+    EndIf
+    aAdd(aSai, { nValor, cDestino })
+    If nJunto > nValor
+        aAdd(aSai, { nJunto - nValor, cTroco })
+    EndIf
+Return { aEnt, aSai }
+
 // Pontos de controle em texto "altura:hash,altura:hash" -> { {nAltura, cHash}, ... }.
 // Qualquer item invalido anula a lista inteira (melhor nenhum ponto que um errado).
 User Function XoCheckpoints(cTexto)

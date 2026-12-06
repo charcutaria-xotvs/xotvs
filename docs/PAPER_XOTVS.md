@@ -124,11 +124,20 @@ endereço.
 
 ### 3.1 A carteira da XOTVS
 
-A única carteira compatível é a `carteira.prw`, que vem com o projeto. Carteiras de outras
+As únicas carteiras compatíveis são as que vêm com o projeto: a do navegador
+(`sh carteira.sh <nome>`) e a de terminal (`carteira.prw`). Carteiras de outras
 moedas não servem: o endereço, o formato das transações e o algoritmo de assinatura são
 próprios.
 
-A carteira é um programa de linha de comando, sem estado além das chaves. Consulta um nó
+**No navegador.** `sh carteira.sh <nome>` pede a senha da chave (ou uma nova, na primeira
+vez), sobe um servidor só em `127.0.0.1:18899` e abre a página. Nela se cria a chave, vê o
+saldo total e o confirmado, copia o endereço, envia (com tela de revisão antes da assinatura)
+e pede moedas à torneira do nó. A assinatura acontece neste computador; o nó recebe só a
+transação pronta. Cada sessão gera um token aleatório que só a página servida conhece, e
+pedidos vindos de outra origem são recusados, de modo que outro site aberto no navegador não
+consegue mandar a carteira pagar. Fechar o terminal fecha a carteira.
+
+**No terminal.** A carteira de terminal é um programa sem estado além das chaves. Consulta um nó
 (`host:porta` ou `https://host`) para saber o saldo e entrega a ele as transações.
 
 | Ação | Comando | Saída |
@@ -185,8 +194,8 @@ trocar. Uma reescrita da cadeia só pode mexer no que veio depois do último pon
 ### 4.1 Requisitos
 
 - `advplc` do **X-Polio 6.1.0 ou mais novo** no `PATH`.
-- Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `xotvs.prw`, `carteira.prw` e
-  `explorador.html`.
+- Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `xotvs.prw`, `carteira.prw`,
+  `carteira_comum.prw` e `explorador.html`.
 - Linux com systemd para rodar como serviço (de sistema ou de usuário).
 - Uma porta TCP livre. Endereço público é opcional (ver 4.2).
 
@@ -212,6 +221,7 @@ Parta do `no.exemplo.json`:
 | `endereco_minerador` | endereço que recebe a coinbase |
 | `minerar` | `true` para procurar blocos |
 | `ocultar_privados` | `true` para `GET /peers` não revelar endereços de rede interna |
+| `torneira` | opcional: `{"chave": nome, "valor": fatias, "por_dia": n}` liga a torneira, que paga com a chave `nome` deste nó; a senha dela vai no ambiente do serviço (`<NOME>_PQ_PASS`), e convém apontar `endereco_minerador` para o endereço da torneira |
 
 **Nó sem endereço público** (`"eu": ""`), o caso de quem está atrás de NAT doméstico: não se
 anuncia, ninguém o procura, e ele acompanha a rede baixando a cadeia do melhor peer a cada

@@ -5,6 +5,8 @@
 // recompensa com halving, emissao maxima e enderecos de peer.
 User Function TesteRegras()
     Local aCp := Nil
+    Local aU := Nil
+    Local aP := Nil
     Local nF := 0
     Local aG := Nil
 
@@ -56,6 +58,17 @@ User Function TesteRegras()
     nF += U_XoChk(U_XoCheckpointErro(21, Replicate("c", 64), 25, aCp) == "", "acima do ultimo ponto: reorganizacao normal")
     nF += U_XoChk(Len(U_XoCheckpoints("10:" + Replicate("a", 64) + ",20:" + Replicate("b", 64))) == 2 .And. U_XoCheckpoints("10:" + Replicate("a", 64))[1][1] == 10, "lista de pontos em texto")
     nF += U_XoChk(Len(U_XoCheckpoints("")) == 0 .And. Len(U_XoCheckpoints("x:y")) == 0 .And. Len(U_XoCheckpoints("1:abc")) == 0, "lista de pontos invalida: vazia")
+
+    // --- montagem de pagamento: { {txid, indice, valor, altura}, ... }
+    aU := { { Replicate("1", 64), 0, 300, 5 }, { Replicate("2", 64), 1, 500, 6 }, { Replicate("3", 64), 0, 700, 7 } }
+    aP := U_XoPagamento(aU, {}, Replicate("d", 64), 600, Replicate("e", 64))
+    nF += U_XoChk(Len(aP[1]) == 2 .And. aP[1][1][1] == Replicate("1", 64) .And. aP[1][2][1] == Replicate("2", 64), "junta saidas ate cobrir o valor")
+    nF += U_XoChk(Len(aP[2]) == 2 .And. aP[2][1][1] == 600 .And. aP[2][1][2] == Replicate("d", 64) .And. aP[2][2][1] == 200 .And. aP[2][2][2] == Replicate("e", 64), "destino e troco")
+    aP := U_XoPagamento(aU, { Replicate("1", 64) + ":0" }, Replicate("d", 64), 600, Replicate("e", 64))
+    nF += U_XoChk(aP[1][1][1] == Replicate("2", 64) .And. aP[1][2][1] == Replicate("3", 64) .And. aP[2][2][1] == 600, "pula saida ja gasta na mempool")
+    aP := U_XoPagamento(aU, {}, Replicate("d", 64), 800, Replicate("e", 64))
+    nF += U_XoChk(Len(aP[2]) == 1 .And. aP[2][1][1] == 800, "valor exato: sem troco")
+    nF += U_XoChk(U_XoPagamento(aU, { Replicate("3", 64) + ":0" }, Replicate("d", 64), 900, Replicate("e", 64)) == Nil, "saldo livre insuficiente: Nil")
 
     // --- enderecos de peer
     nF += U_XoChk(U_XoPeerOk("10.0.0.1:18801") .And. U_XoPeerOk("https://xotvs.exemplo.com") .And. U_XoPeerOk("https://a.b:8443"), "peer host:porta e https")

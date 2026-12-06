@@ -5,7 +5,8 @@
 > pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
 > ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
 > (as moedas dela não valem nada e ela termina no lançamento). Para entrar: instale o `advplc`
-> (X-Polio ≥ 6.1.0), gere uma carteira, copie `no.exemplo.json` com o seu endereço em
+> (X-Polio ≥ 6.1.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
+> torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
 > [Carteira](#carteira) e [Nó](#nó)); no lançamento, `sh instalar.sh meu-no.json comunidade`.
 > Defeitos: abra uma issue; falha de segurança: issue marcada `seguranca`, sem detalhes de
@@ -51,7 +52,9 @@ usam `curl` e `python3`.
 | `nucleo.prw` | formato texto, hash, prova de esforço, reajuste, emissão, assinatura, validação |
 | `cadeia.prw` | SQLite: blocos, cadeia ativa, UTXO, mempool, peers, reorganização |
 | `xotvs.prw` | o nó: rotas REST + job que aplica a fila, propaga, mantém peers e minera |
-| `carteira.prw` | gerar chave, endereço, saldo, enviar |
+| `carteira.sh` | abre a carteira no navegador (servidor local `carteira_web.prw` + `carteira.html`) |
+| `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar |
+| `carteira_comum.prw` | lógica comum às duas carteiras |
 | `explorador.html` | explorador servido pelo nó em `GET /` |
 | `instalar.sh` | instala o nó como serviço systemd |
 | `lancamento/` | lançamento da rede comunidade: `lancar.sh`, `genese.prw`, `confere.prw` |
@@ -59,6 +62,20 @@ usam `curl` e `python3`.
 | `no1.json`…`no3.json` | três nós locais para laboratório |
 
 ## Carteira
+
+No navegador:
+
+```sh
+sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/
+```
+
+A página cria a chave (na primeira vez), mostra saldo total e confirmado, o endereço para
+receber, envia (com uma tela de revisão antes) e pede moedas à torneira do nó. Ela só existe
+em `127.0.0.1` enquanto o terminal do `carteira.sh` estiver aberto; a chave e a senha não
+saem da máquina, e cada sessão tem um token aleatório que outro site aberto no navegador não
+conhece. Outro nó: `XOTVS_NO=host:porta sh carteira.sh minha`.
+
+No terminal:
 
 ```sh
 export ADVPP_PQ_PASS='senha-da-chave'       # ou <NOME>_PQ_PASS
@@ -71,6 +88,13 @@ XOTVS_ACAO=enviar XOTVS_CARTEIRA=alice XOTVS_NO=https://xotvs.itmix.com.br \
 `saldo` imprime `saldo=` (tudo) e `confirmado=` (só saídas com 6 ou mais confirmações, o
 que vale como pagamento firme). As chaves ficam em `~/.advpp/keys/<nome>.{private,public}.json`
 (a privada cifrada com a senha). Quem perde a chave ou a senha perde as moedas.
+
+### Torneira
+
+O nó público dá 5 XOTVS por endereço por dia (até 20 pedidos por dia no total) a quem quer
+começar sem minerar: pelo botão da carteira, pelo explorador ou com
+`curl -X POST -H 'Content-Type: application/json' -d '{"endereco":"<hex>"}' https://xotvs.itmix.com.br/torneira`.
+Ela se abastece com a mineração do próprio nó.
 
 ## Nó
 
@@ -103,7 +127,9 @@ Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco
 ```sh
 sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, reorganização
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
-sh testes/cenario_carteira.sh    # carteira e seus erros
+sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
+sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
+sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_peers.sh       # anúncio, troca de peers, nó sem endereço, rede errada
 sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (~3 min)
 ```

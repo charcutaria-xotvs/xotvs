@@ -1,0 +1,216 @@
+<!DOCTYPE html>
+<!-- Copyright (C) 2026 charcutaria XOTVS. Licenca AGPL-3.0-or-later: ver LICENSE. -->
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; connect-src 'self'">
+<title>charcutaria XOTVS · carteira</title>
+<style>
+  :root { --fundo:#f7f4ef; --tinta:#2b2420; --suave:#6f645c; --linha:#e2dbd1; --marca:#8c2f1f; --cartao:#fff; --ok:#2f6b3a; }
+  @media (prefers-color-scheme: dark) {
+    :root { --fundo:#1c1917; --tinta:#eee7df; --suave:#a89c92; --linha:#38312c; --marca:#e07a5f; --cartao:#26211e; --ok:#7fbf8a; }
+  }
+  * { box-sizing: border-box; }
+  body { margin:0; font:15px/1.5 system-ui, sans-serif; background:var(--fundo); color:var(--tinta); }
+  main { max-width:720px; margin:0 auto; padding:28px 20px 48px; }
+  h1 { margin:0; font-size:26px; letter-spacing:-.01em; }
+  h1 span { color:var(--marca); }
+  h2 { font-size:17px; margin:0 0 10px; }
+  .sub { color:var(--suave); margin:4px 0 0; }
+  section { background:var(--cartao); border:1px solid var(--linha); border-radius:10px; padding:16px 18px; margin-top:16px; }
+  .saldo { display:grid; grid-template-columns:repeat(auto-fit,minmax(170px,1fr)); gap:12px; }
+  .saldo small { color:var(--suave); display:block; }
+  .saldo b { font-size:22px; font-variant-numeric:tabular-nums; }
+  .hex { font-family:ui-monospace, monospace; font-size:13px; word-break:break-all; }
+  label { display:block; font-size:13px; color:var(--suave); margin:10px 0 4px; }
+  input { width:100%; padding:9px 12px; border:1px solid var(--linha); border-radius:6px; background:var(--fundo); color:var(--tinta); font:inherit; }
+  button { margin-top:12px; padding:9px 16px; border:0; border-radius:6px; background:var(--marca); color:#fff; font:inherit; cursor:pointer; }
+  button.leve { background:transparent; color:var(--marca); border:1px solid var(--linha); }
+  button:disabled { opacity:.5; cursor:default; }
+  .linha { display:flex; gap:8px; align-items:center; flex-wrap:wrap; }
+  #msg { min-height:1.5em; margin:12px 0 0; font-weight:600; }
+  #msg.ok { color:var(--ok); }
+  #msg.erro { color:var(--marca); }
+  .nota { color:var(--suave); font-size:13px; margin:8px 0 0; }
+  [hidden] { display:none !important; }
+</style>
+</head>
+<body>
+<main>
+  <h1>charcutaria <span>XOTVS</span></h1>
+  <p class="sub">Carteira <b id="nome">…</b> · rede <code id="rede">…</code> · altura <span id="altura">…</span></p>
+  <p id="msg" role="status"></p>
+
+  <section id="s-criar" hidden>
+    <h2>Criar carteira</h2>
+    <p>Ainda não existe uma chave com este nome nesta máquina. A chave é criada aqui, cifrada com a
+      senha que você digitou ao abrir a carteira, e nunca sai deste computador.</p>
+    <p class="nota">Depois de criar, guarde uma cópia dos arquivos <code id="arq"></code> fora desta
+      máquina. Sem eles, ou sem a senha, as moedas se perdem.</p>
+    <button id="b-criar">Criar carteira</button>
+  </section>
+
+  <div id="com-chave" hidden>
+    <section>
+      <div class="saldo">
+        <div><small>Saldo</small><b id="saldo">…</b></div>
+        <div><small>Confirmado (6 blocos)</small><b id="confirmado">…</b></div>
+      </div>
+      <p class="nota">Um pagamento recebido vale como firme depois de 6 confirmações, cerca de 6 minutos.</p>
+    </section>
+
+    <section>
+      <h2>Receber</h2>
+      <p class="hex" id="endereco"></p>
+      <button class="leve" id="b-copiar">Copiar endereço</button>
+    </section>
+
+    <section>
+      <h2>Enviar</h2>
+      <form id="f-enviar">
+        <label for="destino">Endereço de destino</label>
+        <input id="destino" autocomplete="off" spellcheck="false" placeholder="64 caracteres de 0 a 9 e a a f">
+        <label for="valor">Valor em XOTVS</label>
+        <input id="valor" inputmode="decimal" autocomplete="off" placeholder="por exemplo 1,5">
+        <button id="b-enviar">Revisar envio</button>
+      </form>
+      <div id="revisao" hidden>
+        <p>Enviar <b id="r-valor"></b> para <span class="hex" id="r-destino"></span>?
+          Uma transferência não pode ser desfeita.</p>
+        <div class="linha">
+          <button id="b-confirmar">Confirmar envio</button>
+          <button class="leve" id="b-voltar">Voltar</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="s-torneira" hidden>
+      <h2>Torneira</h2>
+      <p>O nó dá <b id="t-valor"></b> por endereço por dia para quem está começando.</p>
+      <button class="leve" id="b-torneira">Pedir moedas à torneira</button>
+    </section>
+  </div>
+
+  <p class="nota">Esta página só funciona neste computador (127.0.0.1) enquanto <code>sh carteira.sh</code>
+    estiver aberto. Para fechar a carteira, feche aquele terminal.</p>
+</main>
+<script>
+"use strict";
+const TOKEN = "__TOKEN__";
+const $ = id => document.getElementById(id);
+const erros = {
+  acesso: "Sessão expirada: abra a carteira de novo com sh carteira.sh.",
+  no_indisponivel: "O nó não respondeu. Confira a conexão e tente de novo.",
+  saldo_insuficiente: "Saldo insuficiente.",
+  destino_invalido: "Endereço de destino inválido.",
+  valor_invalido: "Valor inválido.",
+  chave: "Não foi possível usar a chave. A senha digitada ao abrir a carteira está certa?",
+  chave_existe: "Já existe uma chave com este nome.",
+  limite: "Já houve um pedido à torneira deste endereço hoje.",
+  esgotada: "A torneira atingiu o limite de hoje.",
+  sem_torneira: "Este nó não tem torneira.",
+  ocupado: "Nó ocupado. Tente de novo em instantes.",
+  duplo: "Uma saída usada ainda está numa transferência pendente. Espere o próximo bloco.",
+  utxo: "Uma saída usada ainda está numa transferência pendente. Espere o próximo bloco."
+};
+let estado = null;
+
+// "1,5" -> "150000000" (texto, sem ponto flutuante); null se invalido
+function paraFatias(txt) {
+  const m = txt.trim().replace(/\./g, ",").match(/^(\d{1,9})(?:,(\d{1,8}))?$/);
+  if (!m) return null;
+  const f = (m[1] + (m[2] || "").padEnd(8, "0")).replace(/^0+/, "");
+  return f === "" ? null : f;
+}
+function emXotvs(fatias) {
+  const s = String(fatias).padStart(9, "0");
+  const inteiro = BigInt(s.slice(0, -8)).toLocaleString("pt-BR");
+  const frac = s.slice(-8).replace(/0+$/, "");
+  return inteiro + (frac ? "," + frac : "") + " XOTVS";
+}
+function aviso(texto, ok) { $("msg").textContent = texto; $("msg").className = ok ? "ok" : "erro"; }
+async function api(metodo, rota, corpo) {
+  const r = await fetch(rota, { method: metodo, cache: "no-store",
+    headers: { "X-Carteira-Token": TOKEN, "Content-Type": "application/json" },
+    body: corpo ? JSON.stringify(corpo) : undefined });
+  return r.json();
+}
+
+async function atualiza() {
+  try {
+    estado = await api("GET", "/api/estado");
+  } catch (e) { aviso("A carteira local não respondeu. O terminal da carteira ainda está aberto?"); return; }
+  if (estado.erro === "acesso") { aviso(erros.acesso); return; }
+  $("nome").textContent = estado.nome;
+  $("arq").textContent = "~/.advpp/keys/" + estado.nome + ".private.json e .public.json";
+  const temChave = estado.endereco !== "";
+  $("s-criar").hidden = temChave;
+  $("com-chave").hidden = !temChave;
+  if (!estado.ok) { $("rede").textContent = "nó indisponível"; return; }
+  $("rede").textContent = estado.rede;
+  $("altura").textContent = estado.altura.toLocaleString("pt-BR");
+  if (temChave) {
+    $("endereco").textContent = estado.endereco;
+    $("saldo").textContent = emXotvs(estado.saldo);
+    $("confirmado").textContent = emXotvs(estado.confirmado);
+  }
+  $("s-torneira").hidden = !(temChave && estado.torneira > 0);
+  $("t-valor").textContent = emXotvs(estado.torneira || 0);
+}
+
+$("b-criar").onclick = async () => {
+  $("b-criar").disabled = true;
+  const r = await api("POST", "/api/gerar");
+  $("b-criar").disabled = false;
+  if (r.ok) { aviso("Carteira criada. Agora faça a cópia de segurança dos arquivos da chave.", true); atualiza(); }
+  else aviso(erros[r.erro] || "Erro: " + r.erro);
+};
+
+$("b-copiar").onclick = async () => {
+  try { await navigator.clipboard.writeText(estado.endereco); aviso("Endereço copiado.", true); }
+  catch (e) { aviso("Não deu para copiar: selecione o endereço e copie à mão."); }
+};
+
+let pendente = null;
+$("f-enviar").onsubmit = ev => {
+  ev.preventDefault();
+  const destino = $("destino").value.trim().toLowerCase();
+  const valor = paraFatias($("valor").value);
+  if (!/^[0-9a-f]{64}$/.test(destino)) { aviso(erros.destino_invalido); return; }
+  if (!valor) { aviso("Valor inválido: use até 8 casas decimais, por exemplo 1,5."); return; }
+  if (destino === estado.endereco) { aviso("Esse é o endereço desta própria carteira."); return; }
+  pendente = { destino, valor };
+  $("r-valor").textContent = emXotvs(valor);
+  $("r-destino").textContent = destino;
+  $("f-enviar").hidden = true;
+  $("revisao").hidden = false;
+  aviso("", true);
+};
+$("b-voltar").onclick = () => { $("revisao").hidden = true; $("f-enviar").hidden = false; };
+$("b-confirmar").onclick = async () => {
+  $("b-confirmar").disabled = true;
+  aviso("Assinando e enviando…", true);
+  const r = await api("POST", "/api/enviar", pendente);
+  $("b-confirmar").disabled = false;
+  $("revisao").hidden = true; $("f-enviar").hidden = false;
+  if (r.ok) {
+    aviso("Enviado. Transação " + r.txid.slice(0, 16) + "… entra no próximo bloco.", true);
+    $("destino").value = ""; $("valor").value = "";
+    atualiza();
+  } else aviso(erros[r.erro] || "Erro: " + r.erro);
+};
+
+$("b-torneira").onclick = async () => {
+  $("b-torneira").disabled = true;
+  const r = await api("POST", "/api/torneira", {});
+  $("b-torneira").disabled = false;
+  if (r.ok) aviso("Pedido aceito: " + emXotvs(r.valor) + " chegam no próximo bloco.", true);
+  else aviso(erros[r.erro] || "Erro: " + r.erro);
+};
+
+atualiza();
+setInterval(atualiza, 15000);
+</script>
+</body>
+</html>
