@@ -1,5 +1,15 @@
 # charcutaria XOTVS
 
+> **Anúncio (06/12/2026): a rede de teste `teste-1` está aberta.**
+> Qualquer pessoa pode minerar e rodar um nó: instale o `advplc` (X-Polio ≥ 6.1.0), gere uma
+> carteira, copie `no.exemplo.json` com o seu endereço em `endereco_minerador` e rode
+> `sh instalar.sh meu-no.json` (passo a passo em [Carteira](#carteira) e [Nó](#nó)). As moedas
+> da rede de teste não valem nada e ela pode ser reiniciada: o objetivo agora é achar defeitos.
+> A rede principal só nasce depois de semanas de teste com operadores independentes e de
+> revisão externa do código, com data anunciada e gênese imprevisível
+> ([regras](docs/LANCAMENTO.md)). Defeitos: abra uma issue; falha de segurança: issue marcada
+> `seguranca`, sem detalhes de exploração.
+
 Uma criptomoeda pequena e legível: blockchain própria escrita em X-Polio, com prova de
 esforço (SHA-256), transações UTXO com assinatura híbrida pós-quântica (ML-DSA-65+Ed25519),
 dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
