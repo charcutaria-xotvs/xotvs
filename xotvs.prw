@@ -4,7 +4,7 @@
 // Uso: XOTVS_CONFIG=no.json advplc run xotvs.prw --db-path no.db
 #include "cadeia.prw"
 
-#define XO_VERSAO    "2.0.0"
+#define XO_VERSAO    "2.0.1"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
