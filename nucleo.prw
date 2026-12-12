@@ -258,7 +258,7 @@ User Function XoPeerOk(cPeer)
     Next
 Return .T.
 
-// Peer em faixa privada ou local (10/8, 172.16/12, 192.168/16, 127/8, localhost):
+// Peer em faixa privada ou local (10/8, 172.16/12, 192.168/16, 127/8, 169.254/16, 0/8, localhost):
 // alcancavel so de dentro da rede de quem o anunciou.
 User Function XoPeerPrivado(cPeer)
     Local cHost := cPeer
@@ -276,8 +276,8 @@ User Function XoPeerPrivado(cPeer)
     If Len(aO) != 4 .Or. !EhNum(aO[1]) .Or. !EhNum(aO[2]) .Or. !EhNum(aO[3]) .Or. !EhNum(aO[4])
         Return .F.
     EndIf
-Return aO[1] == "10" .Or. aO[1] == "127" .Or. (aO[1] == "192" .And. aO[2] == "168") .Or. ;
-    (aO[1] == "172" .And. Val(aO[2]) >= 16 .And. Val(aO[2]) <= 31)
+Return aO[1] == "10" .Or. aO[1] == "127" .Or. aO[1] == "0" .Or. (aO[1] == "192" .And. aO[2] == "168") .Or. ;
+    (aO[1] == "169" .And. aO[2] == "254") .Or. (aO[1] == "172" .And. Val(aO[2]) >= 16 .And. Val(aO[2]) <= 31)
 
 // URL base do peer.
 User Function XoUrl(cPeer)
@@ -309,13 +309,26 @@ User Function XoTxTexto(aTx)
     Next
 Return cEnt + "|" + Saidas(aTx) + "|" + Num(aTx[TX_ALT])
 
-// Id: hash da tx sem chaves publicas nem assinaturas.
-User Function XoTxId(aTx)
-    Local cRef := "", nI := Nil
+// Id: hash da tx sem chaves publicas nem assinaturas. Fora da teste-1 (e da local) o id
+// leva o nome da rede: a mesma chave minerando na mesma altura gera coinbases iguais nas
+// duas redes, e sem isso uma tx assinada na teste-1 valeria tambem na comunidade (replay).
+// cRede e opcional (padrao: a rede de XOTVS_REDE).
+User Function XoTxId(aTx, cRede)
+    Local cRef := "", cPre := "tx|", aRede := Nil, nI := Nil
+    If ValType(cRede) != "C"
+        aRede := U_XoRede()
+        cRede := ""
+        If aRede != Nil
+            cRede := aRede[1]
+        EndIf
+    EndIf
+    If !Empty(cRede) .And. cRede != "teste-1" .And. Left(cRede, 6) != "local-"
+        cPre := "tx|" + cRede + "|"
+    EndIf
     For nI := 1 To Len(aTx[TX_ENT])
         cRef += IfSep(nI, ";") + aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX])
     Next
-Return SHA256("tx|" + cRef + "|" + Saidas(aTx) + "|" + Num(aTx[TX_ALT]))
+Return SHA256(cPre + cRef + "|" + Saidas(aTx) + "|" + Num(aTx[TX_ALT]))
 
 User Function XoTxDeTexto(cTexto)
     Local aP := StrTokArr2(cTexto, "|", .T.)
@@ -422,10 +435,10 @@ User Function XoChavePub(cNome)
 Return oJ["public_key"]
 
 // Devolve uma tx NOVA com todas as entradas assinadas pela chave cNome (uma carteira
-// por tx). Nao altera aTx.
-User Function XoAssina(aTx, cNome)
+// por tx). Nao altera aTx. cRede (opcional, ver XoTxId): a carteira passa a rede do no.
+User Function XoAssina(aTx, cNome, cRede)
     Local cPub := U_XoChavePub(cNome)
-    Local cAss := PQCSign(cNome, U_XoTxId(aTx))
+    Local cAss := PQCSign(cNome, U_XoTxId(aTx, cRede))
     Local aEnt := {}
     Local aSai := {}
     Local nI := Nil

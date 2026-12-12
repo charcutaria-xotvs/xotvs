@@ -13,8 +13,9 @@ try {
         if ($p.HasExited) { throw 'a carteira encerrou' }
         try { Invoke-WebRequest $url -UseBasicParsing -TimeoutSec 2 | Out-Null; break } catch { Start-Sleep 1 }
     }
-    Start-Process $url
-    Write-Host "Carteira aberta em $url (feche esta janela para fechar a carteira)."
+    # O token vai no fragmento (#): o navegador nao o manda ao servidor e a pagina nao o contem.
+    Start-Process "$url#$env:XOTVS_TOKEN"
+    Write-Host "Carteira aberta em $url#$env:XOTVS_TOKEN (feche esta janela para fechar a carteira)."
     $p.WaitForExit()
 } catch {
     Write-Host "ERRO: $_"

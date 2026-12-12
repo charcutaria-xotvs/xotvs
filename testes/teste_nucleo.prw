@@ -20,6 +20,8 @@ User Function TesteNucleo()
     aTx := U_XoCoinbase(1, cA)
     nF += U_XoChk(U_XoTxTexto(aTx) == "|5000000000:" + cA + "|1", "texto coinbase")
     nF += U_XoChk(U_XoTxId(aTx) == SHA256("tx||5000000000:" + cA + "|1"), "id coinbase")
+    nF += U_XoChk(U_XoTxId(aTx, "teste-1") == SHA256("tx||5000000000:" + cA + "|1"), "id na teste-1 sem nome da rede")
+    nF += U_XoChk(U_XoTxId(aTx, "comunidade-1") == SHA256("tx|comunidade-1||5000000000:" + cA + "|1"), "id na comunidade com nome da rede (sem replay)")
     nF += U_XoChk(U_XoTxTexto(U_XoTxDeTexto(U_XoTxTexto(aTx))) == U_XoTxTexto(aTx), "ida e volta tx")
     nF += U_XoChk(Len(U_XoTxDeTexto(U_XoTxTexto(aTx))[1]) == 0, "coinbase sem entradas")
 

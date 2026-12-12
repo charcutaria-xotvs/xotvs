@@ -45,8 +45,9 @@ until curl -s -o /dev/null -m 2 "$URL"; do
     kill -0 $PID 2>/dev/null || { echo "a carteira encerrou (porta $XOTVS_PORTA ocupada?)"; exit 1; }
     sleep 1
 done
-echo "Carteira aberta em $URL (feche este terminal ou aperte Ctrl+C para fechar a carteira)."
+# O token vai no fragmento (#): o navegador nao o manda ao servidor e a pagina nao o contem.
+echo "Carteira aberta em $URL#$XOTVS_TOKEN (feche este terminal ou aperte Ctrl+C para fechar a carteira)."
 if [ "${XOTVS_ABRIR:-1}" != 0 ]; then
-    xdg-open "$URL" > /dev/null 2>&1 || open "$URL" > /dev/null 2>&1 || true
+    xdg-open "$URL#$XOTVS_TOKEN" > /dev/null 2>&1 || open "$URL#$XOTVS_TOKEN" > /dev/null 2>&1 || true
 fi
 wait $PID

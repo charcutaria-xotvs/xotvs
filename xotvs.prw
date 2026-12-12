@@ -7,6 +7,7 @@
 #define XO_VERSAO    "2.0.0"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
+#define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
 #define XO_CICLO     60      // segundos entre manutencoes; XOTVS_CICLO muda (testes)
 #define XO_FALHAS    30
 #define XO_LIMITE    100     // escritas por IP publico a cada 10 s
@@ -594,7 +595,8 @@ Static Function Enfileira(cTipo, cTexto, cOrigem)
         jRet["erro"] := "charset"
         Return jRet
     EndIf
-    If Conta("fila") >= XO_MAX_FILA
+    If Conta("fila") >= XO_MAX_FILA .Or. ;
+            Val(cValToChar(TCSqlQuery("SELECT COALESCE(SUM(LENGTH(texto)), 0) AS N FROM fila")[1]["N"])) >= XO_MAX_FILA_BYTES
         jRet["ok"] := .F.
         jRet["erro"] := "ocupado"
         Return jRet

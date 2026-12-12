@@ -62,7 +62,10 @@ SAIDAS   = valor:endereco ; ...
 - `chave_pub` = campo `public_key` (base64) da chave pública do X-Polio.
 - `endereco = SHA256("ML-DSA-65+Ed25519|" + chave_pub)`.
 - `id = SHA256("tx|" + (txid:indice;...) + "|" + SAIDAS + "|" + ALTURA_CB)` — sem chaves nem
-  assinaturas.
+  assinaturas — na `teste-1`. Nas outras redes o nome da rede entra logo depois de `tx|`:
+  `id = SHA256("tx|comunidade-1|" + ...)`. Sem isso, quem minera nas duas redes com a mesma
+  chave tem coinbases com o mesmo `id` nelas, e uma tx assinada na `teste-1` valeria também na
+  comunidade (replay).
 - Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta.
 
 ### Bloco

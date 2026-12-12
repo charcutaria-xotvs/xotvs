@@ -168,7 +168,14 @@
 <script src="/js/qr.js"></script>
 <script>
 "use strict";
-const TOKEN = "__TOKEN__";
+// O token da sessao chega no fragmento da URL (#...), que o navegador nao manda ao servidor:
+// a pagina servida nao o contem, entao um site que aponte o proprio nome para 127.0.0.1 (DNS
+// rebinding) e leia a pagina nao fica com ele. Guardado na aba (sessionStorage desta origem).
+const TOKEN = (() => {
+  const h = location.hash.slice(1);
+  if (/^[0-9a-f]{32,128}$/.test(h)) { sessionStorage.setItem("token", h); history.replaceState(null, "", location.pathname); }
+  return sessionStorage.getItem("token") || "";
+})();
 const $ = id => document.getElementById(id);
 const erros = {
   acesso: "Sessão expirada: abra a carteira de novo com sh carteira.sh.",

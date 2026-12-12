@@ -133,9 +133,11 @@ próprios.
 vez), sobe um servidor só em `127.0.0.1:18899` e abre a página. Nela se cria a chave, vê o
 saldo total e o confirmado, copia o endereço, envia (com tela de revisão antes da assinatura)
 e pede moedas à torneira do nó. A assinatura acontece neste computador; o nó recebe só a
-transação pronta. Cada sessão gera um token aleatório que só a página servida conhece, e
-pedidos vindos de outra origem são recusados, de modo que outro site aberto no navegador não
-consegue mandar a carteira pagar. Fechar o terminal fecha a carteira.
+transação pronta. Cada sessão gera um token aleatório, que vai no fragmento do endereço aberto
+(`http://127.0.0.1:18899/#<token>`). O navegador não manda o fragmento ao servidor e a página
+servida não contém o token. Pedidos vindos de outra origem são recusados. Assim, outro site
+aberto no navegador não consegue mandar a carteira pagar, nem mesmo apontando o próprio nome
+para 127.0.0.1 (DNS rebinding). Fechar o terminal fecha a carteira.
 
 **No terminal.** A carteira de terminal é um programa sem estado além das chaves. Consulta um nó
 (`host:porta` ou `https://host`) para saber o saldo e entrega a ele as transações.

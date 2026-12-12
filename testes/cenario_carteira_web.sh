@@ -24,9 +24,9 @@ api() { m=$1; c=$2; shift 2; curl -s -m 20 -X "$m" -H "X-Carteira-Token: $TOK" -
 sobe_carteira alice
 ss -ltn | grep -q '127.0.0.1:18879' || falha "carteira nao escuta em 127.0.0.1"
 ss -ltn | grep -E '(\*|0\.0\.0\.0|\[::\]):18879' && falha "carteira escuta em todas as interfaces"
-curl -s -m 5 $W/ | grep -q "$TOK" || falha "pagina sem o token da sessao"
+curl -s -m 5 $W/ | grep -q "$TOK" && falha "pagina expoe o token da sessao (DNS rebinding)"
 curl -s -m 5 $W/ | grep -q "charcutaria XOTVS" || falha "pagina errada"
-ok "carteira so em 127.0.0.1, pagina com o token da sessao"
+ok "carteira so em 127.0.0.1, pagina sem o token da sessao"
 for js in qr.js qrcode.js jsQR.js; do
     R=$(curl -s -m 5 -o /dev/null -w '%{http_code} %{content_type}' $W/js/$js)
     echo "$R" | grep -q '^200 .*javascript' || falha "js $js: $R"

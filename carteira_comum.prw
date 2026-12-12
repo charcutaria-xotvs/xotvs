@@ -69,12 +69,20 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     Local aP := Nil
     Local aTx := Nil
     Local oJ := JsonObject():New()
+    Local oSt := Nil
+    Local cRede := ""
     If ValType(cDestino) != "C" .Or. !EhHex64(cDestino)
         Return { "destino_invalido", "" }
     EndIf
     If ValType(cValor) != "C" .Or. !EhNum(cValor) .Or. Val(cValor) <= 0
         Return { "valor_invalido", "" }
     EndIf
+    // A carteira nao tem XOTVS_REDE: assina para a rede do no (o id da tx depende dela).
+    oSt := U_XoCartStatus(cNo)
+    If oSt == Nil .Or. ValType(oSt["rede"]) != "C" .Or. Empty(oSt["rede"])
+        Return { "no_indisponivel", "" }
+    EndIf
+    cRede := oSt["rede"]
     aU := U_XoCartUtxos(cNo, cEnd)
     If aU == Nil
         Return { "no_indisponivel", "" }
@@ -83,7 +91,7 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     If aP == Nil
         Return { "saldo_insuficiente", "" }
     EndIf
-    aTx := U_XoAssina({ aP[1], aP[2], 0 }, cNome)
+    aTx := U_XoAssina({ aP[1], aP[2], 0 }, cNome, cRede)
     If FWHttpPost(U_XoUrl(cNo) + "/tx", '{"tx":"' + U_XoTxTexto(aTx) + '"}', "application/json") != 200
         Return { "no_indisponivel", "" }
     EndIf
@@ -91,4 +99,4 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     If oJ["ok"] != .T.
         Return { cValToChar(oJ["erro"]), "" }
     EndIf
-Return { "", U_XoTxId(aTx) }
+Return { "", U_XoTxId(aTx, cRede) }

@@ -4,8 +4,8 @@
 // Uso normal: sh carteira.sh. A mao:
 //   XOTVS_CARTEIRA=<nome> XOTVS_NO=<no> XOTVS_TOKEN=<64 hex aleatorios> [XOTVS_PORTA=18899]
 //   ADVPP_PQ_PASS=<senha> advplc run carteira_web.prw
-// Toda rota /api exige o cabecalho X-Carteira-Token com o token da sessao (so a pagina servida
-// aqui o conhece) e recusa pedido vindo de outra origem (outro site aberto no navegador).
+// Toda rota /api exige o cabecalho X-Carteira-Token com o token da sessao (so a aba aberta com
+// http://127.0.0.1:<porta>/#<token> o conhece) e recusa pedido vindo de outra origem (outro site aberto no navegador).
 #include "carteira_comum.prw"
 
 User Function CarteiraWeb()
@@ -20,9 +20,9 @@ User Function CarteiraWeb()
 Return
 
 @Get("/")
+// A pagina NAO leva o token: ele vai no fragmento da URL aberta por carteira.sh (#<token>).
 User Function XoWPagina(oParam)
-    Local cHtml := MemoRead("carteira.html")
-Return { "__RAW_HTTP__", "text/html; charset=utf-8", StrTran(cHtml, "__TOKEN__", GetEnv("XOTVS_TOKEN")) }
+Return { "__RAW_HTTP__", "text/html; charset=utf-8", MemoRead("carteira.html") }
 
 // Codigo do QR, servido daqui (a pagina nao carrega nada da internet). Rotas fixas: so estes tres.
 @Get("/js/qr.js")

@@ -70,6 +70,10 @@ cat > "$D/iniciar-no.sh" <<INI
 # origem mudou (ex.: apt upgrade), traz os programas novos antes; carteira e no.json ficam.
 cd "$D" || exit 1
 O="$ORIG"
+# So atualiza de pasta do root (pacote .deb) ou deste usuario: a pasta de origem do "curl | sh"
+# era temporaria e, apagada, outro usuario da maquina poderia recria-la com um advplc dele.
+DONO=\$(stat -c %u "\$O" 2> /dev/null || stat -f %u "\$O" 2> /dev/null || echo x)
+if [ "\$DONO" != 0 ] && [ "\$DONO" != "\$(id -u)" ]; then O=/nenhuma; fi
 if [ -f "\$O/VERSAO" ] && ! cmp -s "\$O/VERSAO" VERSAO; then
     cp "\$O"/*.prw "\$O"/*.html "\$O"/qr.js "\$O"/carteira.sh "\$O"/desinstalar.sh "\$O"/REDE "\$O"/LICENSE . \\
         && cp -r "\$O/vendor" . && cp "\$O/bin/advplc" bin/advplc.novo && mv bin/advplc.novo bin/advplc \\
