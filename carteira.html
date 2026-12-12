@@ -170,15 +170,17 @@
 "use strict";
 // O token da sessao chega no fragmento da URL (#...), que o navegador nao manda ao servidor:
 // a pagina servida nao o contem, entao um site que aponte o proprio nome para 127.0.0.1 (DNS
-// rebinding) e leia a pagina nao fica com ele. Guardado na aba (sessionStorage desta origem).
+// rebinding) e leia a pagina nao fica com ele. Guardado no localStorage desta origem
+// (http://127.0.0.1:<porta>), que outro site nao le: abas novas e favoritos funcionam ate a
+// carteira ser reaberta, quando o token muda.
 const TOKEN = (() => {
   const h = location.hash.slice(1);
-  if (/^[0-9a-f]{32,128}$/.test(h)) { sessionStorage.setItem("token", h); history.replaceState(null, "", location.pathname); }
-  return sessionStorage.getItem("token") || "";
+  if (/^[0-9a-f]{32,128}$/.test(h)) { localStorage.setItem("xotvs-token", h); history.replaceState(null, "", location.pathname); }
+  return localStorage.getItem("xotvs-token") || "";
 })();
 const $ = id => document.getElementById(id);
 const erros = {
-  acesso: "Sessão expirada: abra a carteira de novo com sh carteira.sh.",
+  acesso: "Abra a carteira pelo link com # que o terminal do sh carteira.sh mostrou. Se a carteira foi fechada e reaberta, use o link novo: o antigo deixa de valer.",
   no_indisponivel: "O nó não respondeu. Confira a conexão e tente de novo.",
   saldo_insuficiente: "Saldo insuficiente.",
   destino_invalido: "Endereço de destino inválido.",
