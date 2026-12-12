@@ -12,8 +12,8 @@
 O nome vem do latim *otus*, a coruja-de-orelhas; a nossa é feita de salame, com a rede de
 barbante no peito, as pontas amarradas da tripa como orelhas e fatias de salame como olhos.
 
-> **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para domingo,
-> 13/12/2026, à tarde (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
+> **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para a madrugada
+> de segunda-feira, 14/12/2026, por volta das 2h (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
 > pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
 > ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
 > (as moedas dela não valem nada e ela termina no lançamento). Para entrar sem complicação: no Linux e no macOS,
@@ -89,7 +89,7 @@ usam `curl` e `python3`.
 No navegador:
 
 ```sh
-sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/
+sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/#<token da sessao>
 ```
 
 A página cria a chave (na primeira vez), mostra saldo total e confirmado, o endereço para
