@@ -11,6 +11,7 @@
 #define XO_CICLO     60      // segundos entre manutencoes; XOTVS_CICLO muda (testes)
 #define XO_FALHAS    30
 #define XO_LIMITE    100     // escritas por IP publico a cada 10 s
+#define XO_SONDAS    8       // peers novos sondados por minuto (cada sonda e um job a parte)
 
 User Function Xotvs()
     Local cCfg := GetEnv("XOTVS_CONFIG")
@@ -196,6 +197,10 @@ User Function XoRPedeTorneira(oParam)
     If Len(TCSqlQuery("SELECT 1 AS X FROM torneira WHERE dia = '" + cDia + "' AND endereco = '" + cEnd + "'")) > 0
         Return Recusa("limite")
     EndIf
+    // IPv6 conta pelo /64 (quem pede costuma ter o prefixo inteiro), como no limite de escrita.
+    If EhIp(cIp)
+        cIp := IpChave(cIp)
+    EndIf
     If !Empty(cIp) .And. EhIp(cIp) .And. Len(TCSqlQuery("SELECT 1 AS X FROM torneira WHERE dia = '" + cDia + "' AND ip = '" + cIp + "'")) > 0
         Return Recusa("limite")
     EndIf
@@ -316,7 +321,10 @@ Static Function ProcessaFila(cEu)
         EndIf
         If aR[nI]["T"] == "bloco"
             cRes := U_XoAceitaBloco(aR[nI]["X"])
-            If cRes == "orfao" .And. !Empty(aR[nI]["O"])
+            // So baixa de quem ja e peer: "origem" vem de fora e poderia apontar para um
+            // endereco que nao responde (trava o job) ou para a rede interna.
+            If cRes == "orfao" .And. !Empty(aR[nI]["O"]) .And. ;
+                    Len(TCSqlQuery("SELECT endereco FROM peers WHERE endereco = '" + aR[nI]["O"] + "'")) > 0
                 BaixaDe(aR[nI]["O"])
             EndIf
         Else
@@ -388,8 +396,9 @@ Static Function PeersDe(cPeer)
     EndIf
 Return StrTokArr2(oJ["peers"], ",", .T.)
 
-// Guarda cPeer se for valido, novo, nao for o proprio no, houver vaga e ele responder
-// como no da mesma rede.
+// Sonda cPeer se for valido, novo, nao for o proprio no e houver vaga; ele entra se responder
+// como no da mesma rede. A sonda roda em job a parte (endereco que nao responde nao trava o
+// job principal), no maximo XO_SONDAS por minuto (anuncios em massa nao criam jobs sem fim).
 Static Function AdicionaPeer(cPeer, cEu)
     If !U_XoPeerOk(cPeer) .Or. cPeer == cEu .Or. Conta("peers") >= XO_MAX_PEERS
         Return .F.
@@ -397,15 +406,30 @@ Static Function AdicionaPeer(cPeer, cEu)
     If Len(TCSqlQuery("SELECT endereco FROM peers WHERE endereco = '" + cPeer + "'")) > 0
         Return .F.
     EndIf
-    If StatusDe(cPeer) == Nil
+    If !CotaSonda()
         Return .F.
     EndIf
-    TCSqlExec("INSERT OR IGNORE INTO peers (endereco) VALUES ('" + cPeer + "')")
+    StartJob("U_XoSonda", "", .F., cPeer)
 Return .T.
 
+User Function XoSonda(cPeer)
+    FWHttpTimeout(10)
+    If Conta("peers") < XO_MAX_PEERS .And. StatusDe(cPeer) != Nil
+        TCSqlExec("INSERT OR IGNORE INTO peers (endereco) VALUES ('" + cPeer + "')")
+    EndIf
+Return
+
+// .T. enquanto ha cota de sondas neste minuto.
+Static Function CotaSonda()
+    Local nJanela := Int(Seconds() / 60)
+    TCSqlExec("CREATE TABLE IF NOT EXISTS sondas (id INTEGER PRIMARY KEY, janela INTEGER, n INTEGER)")
+    TCSqlExec("INSERT INTO sondas (id, janela, n) VALUES (1, " + Num(nJanela) + ", 1) " + ;
+        "ON CONFLICT(id) DO UPDATE SET n = CASE WHEN janela = " + Num(nJanela) + " THEN n + 1 ELSE 1 END, janela = " + Num(nJanela))
+Return Val(cValToChar(TCSqlQuery("SELECT n AS N FROM sondas WHERE id = 1")[1]["N"])) <= XO_SONDAS
+
 // Baixa e aplica a cadeia do peer a partir de 10 blocos abaixo do nosso topo; se nem
-// isso encaixa, recomeca UMA vez desde a genese. Resposta com alturas fora de sequencia
-// encerra, e ha um teto de requisicoes: um peer mentiroso nao prende o job.
+// isso encaixa, recomeca UMA vez desde a genese. Resposta com alturas fora de sequencia ou
+// com bloco invalido encerra, e ha um teto de requisicoes: um peer mentiroso nao prende o job.
 Static Function BaixaDe(cPeer)
     Local nDesde := Max(0, U_XoTopo()[1] - 10)
     Local lRecomecou := nDesde == 0
@@ -427,6 +451,10 @@ Static Function BaixaDe(cPeer)
             cRes := U_XoAceitaBloco(aT[nI])
             If cRes == "orfao"
                 Exit
+            EndIf
+            // Bloco invalido: peer honesto nao manda; para de baixar dele.
+            If cRes != "aceito" .And. cRes != "conhecido"
+                Return
             EndIf
         Next
         If cRes == "orfao"
@@ -482,7 +510,6 @@ Return ""
 Static Function Limitado(cIp)
     Local nJanela := Int(Seconds() / 10)
     Local aR := Nil
-    Local aG := Nil
     Local nI := Nil
     If Empty(cIp) .Or. Len(cIp) > 45
         Return .F.
@@ -493,12 +520,7 @@ Static Function Limitado(cIp)
         EndIf
     Next
     If ":" $ cIp
-        // IPv6: quem pede costuma ter um /64 inteiro; conta pelo prefixo.
-        aG := StrTokArr2(Lower(cIp), ":", .T.)
-        cIp := ""
-        For nI := 1 To Min(4, Len(aG))
-            cIp += aG[nI] + ":"
-        Next
+        cIp := IpChave(cIp)
     ElseIf U_XoPeerPrivado(cIp + ":0")
         Return .F.
     EndIf
@@ -507,6 +529,20 @@ Static Function Limitado(cIp)
         "ON CONFLICT(ip) DO UPDATE SET n = CASE WHEN janela = " + Num(nJanela) + " THEN n + 1 ELSE 1 END, janela = " + Num(nJanela))
     aR := TCSqlQuery("SELECT n AS N FROM limite WHERE ip = '" + cIp + "'")
 Return Len(aR) > 0 .And. Val(cValToChar(aR[1]["N"])) > XO_LIMITE
+
+// IPv4 como veio; IPv6 pelo prefixo /64 (4 primeiros grupos), que costuma ser de uma pessoa so.
+Static Function IpChave(cIp)
+    Local aG := Nil
+    Local cRet := ""
+    Local nI := Nil
+    If !(":" $ cIp)
+        Return cIp
+    EndIf
+    aG := StrTokArr2(Lower(cIp), ":", .T.)
+    For nI := 1 To Min(4, Len(aG))
+        cRet += aG[nI] + ":"
+    Next
+Return cRet
 
 // Config da torneira com o endereco dela, ou Nil se o no nao tem torneira.
 Static Function Torneira()

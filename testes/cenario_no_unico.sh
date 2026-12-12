@@ -30,6 +30,14 @@ N=0; for i in $(seq 220); do curl -s -m 5 -X POST -H 'Content-Type: application/
 [ "$N" -ge 1 ] || falha "limite por /64 IPv6 nao barrou (barradas: $N de 220)"
 ok "limite por prefixo /64 em IPv6 ($N de 220 barradas)"
 
+Z=$(printf '0%.0s' $(seq 64))
+for i in 1 2 3 4 5 6; do
+    curl -s -m 5 -X POST -H 'Content-Type: application/json' \
+        -d "{\"bloco\":\"5|$(printf '%064x' $i)|20261206000001|12|$Z|0\",\"origem\":\"192.0.2.1:80\"}" http://127.0.0.1:18801/bloco > /dev/null
+done
+espera 15 "[ \$(curl -s -m 2 http://127.0.0.1:18801/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"fila\"]))') = 0 ]" \
+    || falha "orfaos sem esforco com origem que nao responde travaram o job"
+ok "orfao sem prova de esforco nao faz o no baixar de origem desconhecida"
 R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"bloco":"a b"}' http://127.0.0.1:18801/bloco)
 echo "$R" | grep -q '"erro":"charset"' || falha "lixo nao rejeitado: $R"
 curl -s -m 2 http://127.0.0.1:18801/status > /dev/null || falha "no caiu depois do lixo"

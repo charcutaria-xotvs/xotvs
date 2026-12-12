@@ -98,6 +98,10 @@ User Function XoAceitaBloco(cTexto)
     EndIf
     aR := TCSqlQuery("SELECT texto AS T, esforco AS E FROM blocos WHERE hash = '" + aB[B_ANT] + "'")
     If Len(aR) == 0
+        // Orfao sem prova de esforco e lixo: nao vale um download do peer de origem.
+        If aB[B_DIF] < U_XoRede()[4] .Or. !U_XoEsforcoOk(cHash, aB[B_DIF])
+            Return "esforco"
+        EndIf
         Return "orfao"
     EndIf
     aAnt := U_XoBlocoDeTexto(aR[1]["T"])
