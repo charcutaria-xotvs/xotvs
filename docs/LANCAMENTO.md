@@ -5,11 +5,13 @@ A rede comunidade é a rede de uso: nasce uma vez e não é reiniciada. A rede d
 
 ## Quando
 
-No **bloco 980 050 do Bitcoin**, previsto para a **madrugada de segunda-feira, 14/12/2026,
-por volta das 2h (horário de Brasília)**. A estimativa é de 11/12, quando faltavam 317 blocos:
-a uns 10 minutos por bloco, o 980 050 deve sair entre a noite de domingo (~22h) e a manhã de
-segunda (~6h). A hora exata depende do Bitcoin; o lançamento acontece quando esse bloco tiver
-6 confirmações (cerca de uma hora depois dele).
+No **bloco 980 050 do Bitcoin**, previsto para a **noite de domingo, 13/12/2026, entre 21h e
+23h (horário de Brasília)**. A estimativa é de 13/12 às 7h30, quando faltavam 87 blocos: o
+Bitcoin vinha fazendo um bloco a cada 8,8 minutos, mais rápido que os 10 minutos nominais, e
+por isso a previsão anterior (madrugada de segunda, 14/12, por volta das 2h) ficou para trás.
+Nesse ritmo, o 980 050 sai por volta das 20h20 e o lançamento por volta das 21h10; a 10 minutos
+por bloco, por volta das 22h e das 23h. A hora exata depende do Bitcoin; o lançamento acontece
+quando esse bloco tiver 6 confirmações (cerca de uma hora depois dele).
 
 ## Regras
 
