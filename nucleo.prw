@@ -286,6 +286,25 @@ Return aO[1] == "10" .Or. aO[1] == "127" .Or. aO[1] == "0" .Or. (aO[1] == "192" 
 User Function XoAprende(cFonte, cPeer)
 Return !U_XoPeerPrivado(cPeer) .Or. U_XoPeerPrivado(cFonte)
 
+// Origem de uma requisicao no formato de peer (host:porta), para U_XoAprende:
+// - cCf: IP do header da Cloudflare; presente quando veio pelo tunel (internet).
+// - cRemoto: endereco da conexao ("IP:porta" ou "[IPv6]:porta"; X-Polio >= 6.1.3). IPv6 so
+//   conta como interno se for loopback; Nil (X-Polio antigo) conta como rede interna.
+User Function XoOrigem(cCf, cRemoto)
+    If ValType(cCf) == "C" .And. !Empty(cCf)
+        Return cCf + ":0"
+    EndIf
+    If ValType(cRemoto) != "C" .Or. Empty(cRemoto)
+        Return "127.0.0.1:0"
+    EndIf
+    If Left(cRemoto, 1) == "["
+        If Left(cRemoto, 6) == "[::1]:"
+            Return "127.0.0.1:0"
+        EndIf
+        Return ""
+    EndIf
+Return cRemoto
+
 // URL base do peer.
 User Function XoUrl(cPeer)
     If Left(cPeer, 8) == "https://"
