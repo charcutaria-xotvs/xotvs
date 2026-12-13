@@ -32,7 +32,11 @@ fi
 [ -n "$SENHA" ] || { echo "senha vazia"; exit 1; }
 VAR=$(printf '%s' "$NOME" | tr 'a-z' 'A-Z' | tr -c 'A-Z0-9' '_')_PQ_PASS
 export "$VAR=$SENHA"
-XOTVS_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+# Token novo a cada abertura; um servico que reinicia sozinho pode fixa-lo passando
+# XOTVS_TOKEN (64 hex), para o link aberto no navegador continuar valendo.
+if ! printf '%s' "${XOTVS_TOKEN:-}" | grep -qxE '[0-9a-f]{64}'; then
+    XOTVS_TOKEN=$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')
+fi
 export XOTVS_TOKEN
 
 advplc run carteira_web.prw &
