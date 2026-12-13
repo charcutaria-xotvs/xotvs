@@ -139,7 +139,7 @@ User Function XoRNovoPeer(oParam)
     If Limitado(IpPublico())
         Return Recusa("limite")
     EndIf
-    If !U_XoPeerOk(oParam:PEER)
+    If !U_XoPeerOk(oParam:PEER) .Or. !U_XoAprende(Origem(), oParam:PEER)
         jRet["ok"] := .F.
         jRet["erro"] := "peer"
         Return jRet
@@ -363,7 +363,9 @@ Static Function Manutencao(cEu)
         EndIf
         aDeles := PeersDe(aPeers[nI])
         For nJ := 1 To Len(aDeles)
-            AdicionaPeer(aDeles[nJ], cEu)
+            If U_XoAprende(aPeers[nI], aDeles[nJ])
+                AdicionaPeer(aDeles[nJ], cEu)
+            EndIf
         Next
     Next
     TCSqlExec("DELETE FROM peers WHERE falhas >= " + Num(XO_FALHAS))
@@ -498,6 +500,17 @@ Return { aTopo[1] + 1, aTopo[2], U_XoTimestamp(aAnt), U_XoBitsPara(aAnt), U_XoRa
 
 // IP de quem pede segundo o Cloudflare (CF-Connecting-IP), ou "" se nao veio por ele: o
 // runtime nao expoe o endereco da conexao, entao so o trafego pelo Cloudflare e contado.
+// Origem da requisicao no formato de peer: o IP da Cloudflare quando veio pelo tunel (internet);
+// sem o header, conexao direta, tratada como rede interna.
+// ponytail: no exposto direto na internet (sem Cloudflare) nao distingue a origem, porque o oRest
+// nao entrega o IP da conexao; quando entregar, usar esse IP aqui no lugar de "127.0.0.1:0".
+Static Function Origem()
+    Local cIp := IpPublico()
+    If !Empty(cIp)
+        Return cIp + ":0"
+    EndIf
+Return "127.0.0.1:0"
+
 Static Function IpPublico()
     Local oH := oRest:getHeaderRequest()
     If ValType(oH) $ "JO" .And. ValType(oH["Cf-Connecting-Ip"]) == "C"

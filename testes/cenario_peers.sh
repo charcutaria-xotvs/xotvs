@@ -39,4 +39,10 @@ ok "peer de outra rede recusado"
 R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"peer":"x y"}' http://127.0.0.1:18801/peers)
 echo "$R" | grep -q '"erro":"peer"' || falha "peer invalido aceito: $R"
 ok "peer com endereco invalido recusado na hora"
+# Vindo da internet (header da Cloudflare): endereco interno e recusado (SSRF), publico passa.
+R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'Cf-Connecting-Ip: 8.8.8.8' -d '{"peer":"192.168.0.10:5432"}' http://127.0.0.1:18801/peers)
+echo "$R" | grep -q '"erro":"peer"' || falha "endereco interno anunciado da internet aceito: $R"
+R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'Cf-Connecting-Ip: 8.8.8.8' -d '{"peer":"8.8.4.4:18801"}' http://127.0.0.1:18801/peers)
+echo "$R" | grep -q '"erro":"peer"' && falha "peer publico anunciado da internet recusado: $R"
+ok "da internet: endereco interno recusado, publico aceito"
 echo "CENARIO PEERS PASSOU"

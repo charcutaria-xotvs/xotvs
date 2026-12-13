@@ -279,6 +279,13 @@ User Function XoPeerPrivado(cPeer)
 Return aO[1] == "10" .Or. aO[1] == "127" .Or. aO[1] == "0" .Or. (aO[1] == "192" .And. aO[2] == "168") .Or. ;
     (aO[1] == "169" .And. aO[2] == "254") .Or. (aO[1] == "172" .And. Val(aO[2]) >= 16 .And. Val(aO[2]) <= 31)
 
+// .T. se cPeer pode ser aprendido de cFonte: endereco interno so vale vindo de quem tambem
+// esta na rede interna. Sem isso, qualquer um na internet anuncia 192.168.x ou 127.x e o no
+// sonda a propria LAN por ele (SSRF). Peer publico, vindo de onde vier, sempre passa.
+// ponytail: olha o texto do endereco; nome de host que resolva para IP interno nao e pego.
+User Function XoAprende(cFonte, cPeer)
+Return !U_XoPeerPrivado(cPeer) .Or. U_XoPeerPrivado(cFonte)
+
 // URL base do peer.
 User Function XoUrl(cPeer)
     If Left(cPeer, 8) == "https://"

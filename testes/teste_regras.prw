@@ -74,6 +74,8 @@ User Function TesteRegras()
     nF += U_XoChk(U_XoPeerOk("10.0.0.1:18801") .And. U_XoPeerOk("https://xotvs.exemplo.com") .And. U_XoPeerOk("https://a.b:8443"), "peer host:porta e https")
     nF += U_XoChk(!U_XoPeerOk("10.0.0.1") .And. !U_XoPeerOk("http://x:1") .And. !U_XoPeerOk("https://a/b") .And. !U_XoPeerOk("x:1'") .And. !U_XoPeerOk(""), "peer invalido")
     nF += U_XoChk(U_XoPeerPrivado("10.1.2.3:1") .And. U_XoPeerPrivado("192.168.0.9:1") .And. U_XoPeerPrivado("172.20.0.1:1") .And. U_XoPeerPrivado("127.0.0.1:1") .And. U_XoPeerPrivado("localhost:1") .And. U_XoPeerPrivado("169.254.169.254:80"), "enderecos privados")
+    nF += U_XoChk(!U_XoAprende("8.8.8.8:0", "192.168.0.10:5432") .And. !U_XoAprende("", "127.0.0.1:8080") .And. !U_XoAprende("https://xotvs.exemplo.com", "10.0.0.5:18801"), "endereco interno vindo de fora recusado")
+    nF += U_XoChk(U_XoAprende("192.168.0.11:18801", "192.168.0.12:18801") .And. U_XoAprende("127.0.0.1:0", "127.0.0.1:18802") .And. U_XoAprende("8.8.8.8:0", "https://xotvs.exemplo.com") .And. U_XoAprende("", "8.8.4.4:18801"), "peer publico ou interno entre internos aceito")
     nF += U_XoChk(!U_XoPeerPrivado("172.32.0.1:1") .And. !U_XoPeerPrivado("8.8.8.8:1") .And. !U_XoPeerPrivado("https://xotvs.exemplo.com") .And. !U_XoPeerPrivado("10.exemplo.com:1"), "enderecos publicos")
     nF += U_XoChk(U_XoUrl("10.0.0.1:18801") == "http://10.0.0.1:18801" .And. U_XoUrl("https://a.b") == "https://a.b", "url do peer")
 
