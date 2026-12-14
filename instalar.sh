@@ -1,14 +1,14 @@
 #!/bin/sh
 # Instala um no da charcutaria XOTVS nesta maquina como servico systemd "xotvs"
 # (sobe no boot, nice 19, reinicia se cair).
-# Uso: sh instalar.sh <config.json> [rede]        (rede: teste, o padrao)
+# Uso: sh instalar.sh <config.json> [rede]        (rede: comunidade, o padrao)
 #   como root: servico do sistema, arquivos em /var/lib/xotvs
 #   sem root:  servico de usuario, arquivos em ~/.local/share/xotvs (para subir no boot
 #              sem login: loginctl enable-linger $USER)
 # Requer: advplc (X-Polio >= 6.1.0) no PATH e systemd.
 set -eu
 [ $# -ge 1 ] || { echo "uso: $0 <config.json> [rede]"; exit 1; }
-CFG=$(realpath "$1"); REDE=${2:-teste}
+CFG=$(realpath "$1"); REDE=${2:-comunidade}
 NOME=$(basename "$CFG" .json)
 ADVPLC=$(command -v advplc) || { echo "advplc nao encontrado no PATH"; exit 1; }
 cd "$(dirname "$0")"

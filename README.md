@@ -12,17 +12,16 @@
 O nome vem do latim *otus*, a coruja-de-orelhas; a nossa é feita de salame, com a rede de
 barbante no peito, as pontas amarradas da tripa como orelhas e fatias de salame como olhos.
 
-> **Anúncio: a rede comunidade nasce no bloco 980 050 do Bitcoin, previsto para a noite de
-> domingo, 13/12/2026, entre 21h e 23h (horário de Brasília).** É a rede de uso: não será reiniciada, não tem
-> pré-mineração e a gênese depende do hash desse bloco, que ninguém conhece antes
-> ([regras](docs/LANCAMENTO.md)). Até lá, a rede de teste `teste-1` segue aberta para ensaiar
-> (as moedas dela não valem nada e ela termina no lançamento). Para entrar sem complicação: no Linux e no macOS,
+> **A rede comunidade foi lançada em 13/12/2026, às 21h15 (horário de Brasília), sobre o bloco
+> 980 050 do Bitcoin.** É a rede de uso: não será reiniciada, não tem pré-mineração e a gênese
+> dependeu do hash desse bloco, que ninguém conhecia antes ([regras](docs/LANCAMENTO.md)). A rede
+> de teste `teste-1` terminou no lançamento. Para entrar sem complicação: no Linux e no macOS,
 > `curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh`; no Windows, o
 > [instalador](#instaladores); ou, à mão: instale o `advplc`
 > (X-Polio ≥ 6.1.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
 > torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
-> [Carteira](#carteira) e [Nó](#nó)); no lançamento, `sh instalar.sh meu-no.json comunidade`.
+> [Carteira](#carteira) e [Nó](#nó)).
 > Defeitos: abra uma issue; falha de segurança: issue marcada `seguranca`, sem detalhes de
 > exploração.
 
@@ -30,8 +29,9 @@ A XOTVS é a criptomoeda da charcutaria OTVS: pequena e legível, com blockchain
 esforço (SHA-256), transações UTXO com assinatura híbrida pós-quântica (ML-DSA-65+Ed25519),
 dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
-**Estado:** rede de teste `teste-1` no ar desde 2026-12-06; rede comunidade a partir do bloco
-980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)). Software novo e sem
+**Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
+980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
+(2026-12-06 a 2026-12-13) terminou no lançamento. Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
@@ -81,7 +81,7 @@ usam `curl` e `python3`.
 | `explorador.html` | explorador servido pelo nó em `GET /` |
 | `instalar.sh` | instala o nó como serviço systemd |
 | `lancamento/` | lançamento da rede comunidade: `lancar.sh`, `genese.prw`, `confere.prw` |
-| `no.exemplo.json` | config de um nó que entra na rede de teste |
+| `no.exemplo.json` | config de exemplo de um nó |
 | `no1.json`…`no3.json` | três nós locais para laboratório |
 
 ## Carteira
@@ -155,8 +155,8 @@ Pacotes avulsos: [Linux x86-64](https://github.com/charcutaria-xotvs/xotvs/relea
 
 No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
 `loginctl enable-linger $USER`); no macOS, o LaunchAgent `com.charcutaria.xotvs`, e a carteira abre pelo
-atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Até o
-lançamento os instaladores entram na rede de teste; no lançamento saem os da rede comunidade.
+atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Os
+instaladores entram na rede comunidade.
 
 Gerar os pacotes: `sh pacotes/empacotar.sh <rede> <saída>` com o `advplc` de cada alvo em
 `XOTVS_ADVPLC_LINUX_AMD64`, `XOTVS_ADVPLC_LINUX_ARM64`, `XOTVS_ADVPLC_DARWIN_AMD64`,
@@ -170,7 +170,7 @@ Copie `no.exemplo.json`, ponha o endereço da sua carteira em `endereco_minerado
 ```sh
 sh instalar.sh meu-no.json          # serviço systemd "xotvs"
 # ou, à mão:
-TZ=UTC XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no.db
+TZ=UTC XOTVS_REDE=comunidade XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no-comunidade.db
 ```
 
 | Campo do config | |
@@ -182,8 +182,8 @@ TZ=UTC XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no.db
 | `minerar` | `true` ou `false` |
 | `ocultar_privados` | `true` para `/peers` não revelar endereços de rede interna |
 
-Variáveis: `XOTVS_REDE` (`teste`, padrão, `comunidade` a partir do lançamento, ou `local`
-para laboratório com `XOTVS_BITS`, `XOTVS_JANELA`, `XOTVS_ALVO` e `XOTVS_CHECKPOINTS`) e
+Variáveis: `XOTVS_REDE` (`comunidade` para a rede de uso; sem ela o nó roda `teste`, a rede
+de ensaio já encerrada; ou `local` para laboratório com `XOTVS_BITS`, `XOTVS_JANELA`, `XOTVS_ALVO` e `XOTVS_CHECKPOINTS`) e
 `XOTVS_CICLO` (segundos entre manutenções, padrão 60).
 
 Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco`, `POST /tx`,
