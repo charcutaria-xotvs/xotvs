@@ -43,9 +43,9 @@
 // Rede comunidade: gravada por lancamento/lancar.sh depois do bloco 980050 do Bitcoin
 // (regras em docs/LANCAMENTO.md). Vazia = rede ainda nao lancada.
 #define XO_COM_BTC_ALTURA 980050
-#define XO_COM_BTC_HASH   ""
-#define XO_COM_TS         ""
-#define XO_COM_NONCE      0
+#define XO_COM_BTC_HASH   "000000000000000000004adb8941765aa8a5e3eaba4cbb6135fb21487c813bdf"
+#define XO_COM_TS         "20261214001504"
+#define XO_COM_NONCE      26031514
 
 // Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese }, ou Nil se XOTVS_REDE
 // nomeia rede desconhecida. "local" (testes e laboratorio): XOTVS_BITS (padrao 12) na
