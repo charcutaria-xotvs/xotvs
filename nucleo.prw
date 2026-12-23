@@ -208,7 +208,7 @@ User Function XoRecompensa(nAltura)
     If nEra >= XO_ERAS
         Return 0
     EndIf
-Return Int(XO_RECOMPENSA / 2 ^ nEra)
+Return Int(XO_RECOMPENSA / (2 ^ nEra))
 
 // Fatias emitidas pelas coinbases das alturas 1..nAltura.
 User Function XoEmitido(nAltura)
@@ -442,7 +442,7 @@ User Function XoEsforcoOk(cHash, nBits)
     If nR == 0
         Return .T.
     EndIf
-Return At(SubStr(cHash, nZ + 1, 1), "0123456789abcdef") <= 16 / 2 ^ nR
+Return At(SubStr(cHash, nZ + 1, 1), "0123456789abcdef") <= 16 / (2 ^ nR)
 
 User Function XoEndereco(cChavePub)
 Return SHA256(XO_ALGORITMO + "|" + cChavePub)

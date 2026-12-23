@@ -45,6 +45,10 @@ User Function TesteRegras()
     nF += U_XoChk(U_XoEmitido(0) == 0 .And. U_XoEmitido(3) == 15000000000, "emitido ate a altura 3")
     nF += U_XoChk(U_XoEmitido(525600) == 525599 * 5000000000 + 2500000000, "emitido atravessa o halving")
     nF += U_XoChk(U_XoEmitido(99999999) == U_XoEmitido(525600 * 33) .And. U_XoEmitido(525600 * 33) < 5256000000000000, "emissao maxima finita")
+    // recompensa e esforco nao dependem da precedencia de ^ (X-Polio 6.6.0 a
+    // igualou a do Protheus: 8 / 2 ^ 2 = 16)
+    nF += U_XoChk(U_XoRecompensa(1) == 5000000000 .And. U_XoRecompensa(525600) == 2500000000 .And. U_XoRecompensa(525600 * 2) == 1250000000, "recompensa da era 0, 1 e 2")
+    nF += U_XoChk(U_XoEsforcoOk("0000003", 26) .And. !U_XoEsforcoOk("0000004", 26) .And. U_XoEsforcoOk("0000001", 27) .And. !U_XoEsforcoOk("0000002", 27), "esforco com resto de bits 2 e 3")
     nF += U_XoChk(U_XoXotvs(150000000) == "1.50000000" .And. U_XoXotvs(0) == "0.00000000", "fatias em XOTVS com 8 casas")
 
     // --- pontos de controle: { {altura, hash}, ... }
