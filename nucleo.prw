@@ -316,19 +316,20 @@ User Function XoUrl(cPeer)
 Return "http://" + cPeer
 
 // Texto de fora so passa se usar apenas 0-9 A-Z a-z + / = : ; | ~
+// Tira cada caractere permitido; se sobrar algo, havia outro. Olhar um a um custava 5 s por MB.
 User Function XoCharsetOk(cTexto)
-    Local nI := Nil, nC := Nil
+    Local cPode := "0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz+/=:;|~"
+    Local nI := Nil
     If ValType(cTexto) != "C" .Or. Len(cTexto) == 0 .Or. Len(cTexto) > 2000000
         Return .F.
     EndIf
-    For nI := 1 To Len(cTexto)
-        nC := Asc(SubStr(cTexto, nI, 1))
-        If !((nC >= 48 .And. nC <= 59) .Or. (nC >= 65 .And. nC <= 90) .Or. (nC >= 97 .And. nC <= 122) ;
-                .Or. nC == 43 .Or. nC == 47 .Or. nC == 61 .Or. nC == 124 .Or. nC == 126)
-            Return .F.
+    For nI := 1 To Len(cPode)
+        cTexto := StrTran(cTexto, SubStr(cPode, nI, 1), "")
+        If Len(cTexto) == 0
+            Return .T.
         EndIf
     Next
-Return .T.
+Return .F.
 
 User Function XoTxTexto(aTx)
     Local cEnt := "", nI := Nil

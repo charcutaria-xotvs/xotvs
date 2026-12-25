@@ -1,7 +1,7 @@
 #!/bin/sh
 # Cenario: 3 nos em rede, tx entre nos, particao e convergencia, peer morto, sem eco.
 . "$(dirname "$0")/lib.sh"
-export XOTVS_BITS=20
+export XOTVS_BITS=18
 
 mesmo_hash() { # mesmo hash em todos os nos dados
     h=""; for n in "$@"; do x=$(st $n hash) || return 1; [ -z "$h" ] && h=$x; [ "$x" = "$h" ] || return 1; done; return 0

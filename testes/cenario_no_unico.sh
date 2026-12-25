@@ -20,13 +20,13 @@ B=$(curl -s -m 5 http://127.0.0.1:18801/bloco/1 | python3 -c "import sys,json;d=
 [ "$B" = "1 64" ] || falha "bloco/1 sem altura e hash: $B"
 ok "status com rede, explorador, supply e bloco por altura"
 
-N=0; for i in $(seq 220); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 203.0.113.9' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
+N=$(seq 220 | xargs -P 8 -I{} curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 203.0.113.9' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -o '"erro":"limite"' | wc -l)
 [ "$N" -ge 1 ] || falha "limite por IP nao barrou (barradas: $N de 220)"
 R=$(curl -s -m 5 -X POST -H 'Content-Type: application/json' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx)
 echo "$R" | grep -q '"erro":"limite"' && falha "endereco privado sem cabecalho foi limitado: $R"
 ok "limite de escrita por IP publico ($N de 220 barradas); rede interna livre"
 sleep 10
-N=0; for i in $(seq 220); do curl -s -m 5 -X POST -H 'Content-Type: application/json' -H "CF-Connecting-IP: 2001:db8:1:2:aa:$i::1" -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -q '"erro":"limite"' && N=$((N+1)); done
+N=$(seq 220 | xargs -P 8 -I{} curl -s -m 5 -X POST -H 'Content-Type: application/json' -H 'CF-Connecting-IP: 2001:db8:1:2:aa:{}::1' -d '{"tx":"abc"}' http://127.0.0.1:18801/tx | grep -o '"erro":"limite"' | wc -l)
 [ "$N" -ge 1 ] || falha "limite por /64 IPv6 nao barrou (barradas: $N de 220)"
 ok "limite por prefixo /64 em IPv6 ($N de 220 barradas)"
 

@@ -168,7 +168,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | Rota | Faz |
 |---|---|
 | `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `peers`, `mempool`, `fila` |
-| `GET /blocos?desde=N` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula |
+| `GET /blocos?desde=N&bytes=B` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula, somando até B bytes (padrão e teto 16 MB; sempre ao menos um bloco). Menos de 50 não quer dizer fim: só a resposta vazia |
 | `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
 | `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens ou falha ao gravar; `tamanho` para tx acima de 1 MB, política do nó) |
 | `GET /peers`, `POST /peers` | lista; `{"peer": endereço}` entra na fila e é conferido antes de ser guardado |

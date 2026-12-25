@@ -31,10 +31,11 @@ dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
 **Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
 980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
-(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.2.0, com
+(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.2.1, com
 [tokens](#tokens), [registro de documentos](DOCUMENTOS.md), consulta de transações e histórico, tudo
-fora do consenso, e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). Atualizar não
-é obrigatório: a 2.1.1 segue na mesma rede. Software novo e sem
+fora do consenso, e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). As regras não
+mudaram e a 2.1.1 segue na mesma rede, mas **atualize**: até a 2.2.0, um nó separado dos outros por
+mais de 10 blocos podia não voltar ([testes de estresse](docs/ESTRESSE.md)). Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
@@ -42,6 +43,7 @@ auditoria externa: para uso entre amigos, com valores pequenos.
 - Protocolo: [`PROTOCOLO.md`](PROTOCOLO.md)
 - Tokens: [`TOKENS.md`](TOKENS.md)
 - Registro de documentos: [`DOCUMENTOS.md`](DOCUMENTOS.md)
+- Testes de estresse: [`docs/ESTRESSE.md`](docs/ESTRESSE.md)
 - Guia de mineração, carteira e nó: [`docs/PAPER_XOTVS.md`](docs/PAPER_XOTVS.md) ([PDF](docs/PAPER_XOTVS.pdf))
 - Licença: [AGPL-3.0](LICENSE)
 
@@ -237,6 +239,8 @@ sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, envia
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
 sh testes/cenario_tokens.sh      # tokens: rotas, emitir, transferir, queimar, nó sem tokens
+sh testes/cenario_estresse.sh    # carga de transações, gasto duplo, nó morto à força
+sh testes/cenario_separacao.sh   # rede partida e religada; erro interno encerra o nó
 sh testes/cenario_servicos.sh    # /tx, /historico, vários destinos, documentos, leitura por outros sites
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)

@@ -5,11 +5,14 @@
 #include "tokens.prw"
 #include "indice.prw"
 
-#define XO_VERSAO    "2.2.0"
+#define XO_VERSAO    "2.2.1"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
 #define XO_MAX_CAND  1000000  // bytes de txs no bloco candidato; o protocolo recusa texto acima de 2 MB
+#define XO_CANDIDATO 5       // segundos ate remontar o candidato (relogio e txs novas)
+#define XO_LOTE_DADO 16000000 // teto de bytes de uma resposta de /blocos
+#define XO_LOTE_PEDE 4000000  // bytes que este no pede por vez ao baixar
 #define XO_CICLO     60      // segundos entre manutencoes; XOTVS_CICLO muda (testes)
 #define XO_FALHAS    30
 #define XO_LIMITE    100     // escritas por IP publico a cada 10 s
@@ -18,7 +21,6 @@
 User Function Xotvs()
     Local cCfg := GetEnv("XOTVS_CONFIG")
     Local oCfg := LeConfig(cCfg)
-    Local oRest := Nil
     Local cEu := ""
     Local nI := Nil
     If oCfg == Nil
@@ -44,21 +46,47 @@ User Function Xotvs()
             TCSqlExec("INSERT OR IGNORE INTO peers (endereco) VALUES ('" + oCfg["peers"][nI] + "')")
         EndIf
     Next
-    StartJob("U_XoJob", "", .F., cCfg)
     If Empty(cEu)
         cEu := "(sem endereco publico)"
     EndIf
     ConOut("charcutaria XOTVS: no " + cEu + ", rede " + U_XoRede()[1] + ", altura " + cValToChar(U_XoTopo()[1]))
-    oRest := WSRestServer():New("xotvs", XO_VERSAO)
+    // O servidor vai para um job e o trabalho fica aqui: erro no fluxo principal encerra o processo e
+    // o systemd religa. Ao contrario, um erro no job deixava o no de pe, respondendo, sem minerar.
+    PutGlbValue("XO_REST", "")
+    StartJob("U_XoServe", "", .F., cCfg)
+    If !NoAr(oCfg)
+        UserException("servidor REST nao subiu na porta " + cValToChar(oCfg["porta"]))
+    EndIf
+    U_XoJob(cCfg)
+Return
+
+// .T. quando /status responde e quem respondeu foi este processo (a porta pode estar ocupada, ate por
+// outro no: o erro de escuta fica no job do servidor e nao chega aqui).
+Static Function NoAr(oCfg)
+    Local cHost := "127.0.0.1"
+    Local nI := Nil
+    If ValType(oCfg["escutar"]) == "C" .And. !Empty(oCfg["escutar"])
+        cHost := oCfg["escutar"]
+    EndIf
+    FWHttpTimeout(2)
+    For nI := 1 To 15
+        FWHttpGet("http://" + cHost + ":" + cValToChar(oCfg["porta"]) + "/status")
+        If GetGlbValue("XO_REST") == "ok"
+            Return .T.
+        EndIf
+        Sleep(200)
+    Next
+Return .F.
+
+User Function XoServe(cCfg)
+    Local oCfg := LeConfig(cCfg)
+    Local oRest := WSRestServer():New("xotvs", XO_VERSAO)
     // "escutar" (opcional): interface de escuta, ex. "127.0.0.1" no no caseiro instalado; sem ele, todas.
     If ValType(oCfg["escutar"]) == "C" .And. !Empty(oCfg["escutar"])
         oRest:Serve(oCfg["escutar"] + ":" + cValToChar(oCfg["porta"]))
     Else
         oRest:Serve(oCfg["porta"])
     EndIf
-    // Serve so retorna se nao conseguiu escutar (ex.: porta ocupada): o erro encerra o
-    // processo, job incluido (X-Polio 6.1.0+), e o systemd religa.
-    UserException("servidor REST nao subiu na porta " + cValToChar(oCfg["porta"]))
 Return
 
 // ---------------------------------------------------------------- rotas
@@ -71,8 +99,9 @@ Return { "__RAW_HTTP__", "text/html; charset=utf-8", MemoRead("explorador.html")
 @Get("/status")
 User Function XoRStatus(oParam)
     Local aTopo := U_XoTopo()
-    Local aB := U_XoBlocoNaAltura(aTopo[1])
+    Local aB := U_XoCabecaTopo()
     Local jRet := JsonObject():New()
+    PutGlbValue("XO_REST", "ok")
     jRet["rede"] := U_XoRede()[1]
     jRet["versao"] := XO_VERSAO
     jRet["altura"] := aTopo[1]
@@ -90,11 +119,16 @@ Return Aberta(jRet)
 User Function XoRBlocos(oParam)
     Local jRet := JsonObject():New()
     Local cDesde := oParam["DESDE"]
+    Local cBytes := oParam["BYTES"]
     Local nDesde := 0
+    Local nBytes := XO_LOTE_DADO
     If ValType(cDesde) == "C" .And. U_XoCharsetOk(cDesde)
-        nDesde := Val(cDesde)
+        nDesde := Max(0, Min(Val(cDesde), 999999999))
     EndIf
-    jRet["blocos"] := Junta(U_XoBlocosDesde(nDesde, 50))
+    If ValType(cBytes) == "C" .And. Len(cBytes) < 9 .And. U_XoCharsetOk(cBytes)
+        nBytes := Min(nBytes, Max(1, Val(cBytes)))
+    EndIf
+    jRet["blocos"] := U_XoBlocosTexto(nDesde, 50, nBytes)
 Return Aberta(jRet)
 
 @Get("/bloco/{altura}")
@@ -162,13 +196,7 @@ Return Enfileira("peer", oParam["PEER"], "")
 @Get("/utxos/{endereco}")
 User Function XoRUtxos(oParam)
     Local jRet := JsonObject():New()
-    Local aU := U_XoUtxosDe(oParam["ENDERECO"])
-    Local aT := {}
-    Local nI := Nil
-    For nI := 1 To Len(aU)
-        aAdd(aT, aU[nI][1] + ":" + Num(aU[nI][2]) + ":" + Num(aU[nI][3]) + ":" + Num(aU[nI][4]))
-    Next
-    jRet["utxos"] := Junta(aT)
+    jRet["utxos"] := U_XoUtxosTexto(oParam["ENDERECO"])
 Return Aberta(jRet)
 
 // Torneira: com "torneira": {"chave", "valor", "por_dia"} no config, o no paga "valor"
@@ -376,6 +404,7 @@ User Function XoJob(cCfg)
     Local nAchou := -1
     Local cTexto := ""
     Local nUltima := Seconds()
+    Local nCand := 0
     Local nCiclo := Val(GetEnv("XOTVS_CICLO"))
     Local lTokens := oCfg["tokens"] == .T.
     Local lIndice := IndiceLigado()
@@ -400,7 +429,11 @@ User Function XoJob(cCfg)
             nUltima := Seconds()
         EndIf
         If lMinerar
-            aCand := Candidato(cMinerador)
+            // Remontar a cada lote reconferia ate 100 assinaturas para 10 mil tentativas de minerar.
+            If aCand == Nil .Or. aCand[B_ANT] != U_XoTopo()[2] .Or. Abs(Seconds() - nCand) >= XO_CANDIDATO
+                aCand := Candidato(cMinerador)
+                nCand := Seconds()
+            EndIf
             nAchou := U_XoMinera(aCand, nNonce, 10000)
             nNonce += 10000
             If nAchou >= 0
@@ -431,37 +464,74 @@ User Function XoEnvia(cPeer, cTipo, cTexto, cEu)
     FWHttpPost(U_XoUrl(cPeer) + "/" + cTipo, '{"' + cTipo + '":"' + cTexto + '","origem":"' + cEu + '"}', "application/json")
 Return
 
-// Aplica ate 20 itens da fila. Devolve .T. se havia algo.
-Static Function ProcessaFila(cEu)
-    Local aR := TCSqlQuery("SELECT seq AS S, tipo AS T, texto AS X, origem AS O FROM fila ORDER BY seq LIMIT 20")
-    Local cRes := ""
+// Repassa as txs aceitas ({ {cTexto, cOrigem}, ... }): um job por peer com o lote inteiro. Um job
+// por tx passaria do limite de 1000 jobs do X-Polio com poucos peers lentos, e isso derruba o no.
+Static Function PropagaTxs(aLote, cEu)
+    Local aPeers := ListaPeers()
     Local nI := Nil
-    For nI := 1 To Len(aR)
-        TCSqlExec("DELETE FROM fila WHERE seq = " + cValToChar(aR[nI]["S"]))
-        If aR[nI]["T"] == "peer"
-            AdicionaPeer(aR[nI]["X"], cEu)
-            Loop
-        EndIf
-        If aR[nI]["T"] == "torneira"
-            PagaTorneira(aR[nI]["X"], cEu)
-            Loop
-        EndIf
-        If aR[nI]["T"] == "bloco"
-            cRes := U_XoAceitaBloco(aR[nI]["X"])
-            // So baixa de quem ja e peer: "origem" vem de fora e poderia apontar para um
-            // endereco que nao responde (trava o job) ou para a rede interna.
-            If cRes == "orfao" .And. !Empty(aR[nI]["O"]) .And. ;
-                    Len(TCSqlQuery("SELECT endereco FROM peers WHERE endereco = '" + aR[nI]["O"] + "'")) > 0
-                BaixaDe(aR[nI]["O"])
-            EndIf
-        Else
-            cRes := U_XoAceitaTx(aR[nI]["X"])
-        EndIf
-        If cRes == "aceito"
-            U_XoPropaga(aR[nI]["T"], aR[nI]["X"], aR[nI]["O"], cEu)
+    For nI := 1 To Len(aPeers)
+        StartJob("U_XoEnviaTxs", "", .F., aPeers[nI], aLote, cEu)
+    Next
+Return
+
+// Peer que falha numa perde o resto do lote (recebe as txs por outro peer ou dentro do bloco).
+User Function XoEnviaTxs(cPeer, aLote, cEu)
+    Local nI := Nil
+    FWHttpTimeout(5)
+    For nI := 1 To Len(aLote)
+        If aLote[nI][2] != cPeer .And. ;
+                FWHttpPost(U_XoUrl(cPeer) + "/tx", '{"tx":"' + aLote[nI][1] + '","origem":"' + cEu + '"}', "application/json") != 200
+            Return
         EndIf
     Next
+Return
+
+// Aplica ate 20 itens da fila. Devolve .T. se havia algo. O item so sai depois de aplicado: quem
+// enviou ja ouviu "ok", e uma queda no meio o perderia. Item que ja derrubou o no duas vezes e
+// descartado sem aplicar.
+Static Function ProcessaFila(cEu)
+    Local aR := TCSqlQuery("SELECT seq AS S, tipo AS T, texto AS X, origem AS O, tentou AS N FROM fila ORDER BY seq LIMIT 20")
+    Local aLote := {}
+    Local nI := Nil
+    For nI := 1 To Len(aR)
+        If Val(cValToChar(aR[nI]["N"])) < 2
+            TCSqlExec("UPDATE fila SET tentou = tentou + 1 WHERE seq = " + cValToChar(aR[nI]["S"]))
+            AplicaItem(aR[nI]["T"], aR[nI]["X"], aR[nI]["O"], aLote, cEu)
+        EndIf
+        TCSqlExec("DELETE FROM fila WHERE seq = " + cValToChar(aR[nI]["S"]))
+    Next
+    If Len(aLote) > 0
+        PropagaTxs(aLote, cEu)
+    EndIf
 Return Len(aR) > 0
+
+// Tx aceita entra em aLote; bloco aceito e repassado na hora.
+Static Function AplicaItem(cTipo, cTexto, cOrigem, aLote, cEu)
+    Local cRes := ""
+    If cTipo == "peer"
+        AdicionaPeer(cTexto, cEu)
+        Return
+    EndIf
+    If cTipo == "torneira"
+        PagaTorneira(cTexto, cEu)
+        Return
+    EndIf
+    If cTipo == "tx"
+        If U_XoAceitaTx(cTexto) == "aceito"
+            aAdd(aLote, { cTexto, cOrigem })
+        EndIf
+        Return
+    EndIf
+    cRes := U_XoAceitaBloco(cTexto)
+    If cRes == "aceito"
+        U_XoPropaga("bloco", cTexto, cOrigem, cEu)
+    ElseIf cRes == "orfao" .And. !Empty(cOrigem) .And. ;
+            Len(TCSqlQuery("SELECT endereco FROM peers WHERE endereco = '" + cOrigem + "'")) > 0
+        // So baixa de quem ja e peer: "origem" vem de fora e poderia apontar para um
+        // endereco que nao responde (trava o job) ou para a rede interna.
+        BaixaDe(cOrigem)
+    EndIf
+Return
 
 // A cada ciclo: confere cada peer (esquece quem falha XO_FALHAS ciclos seguidos ou e de
 // outra rede), anuncia o proprio endereco, aprende os peers deles e baixa a cadeia do
@@ -472,6 +542,8 @@ Static Function Manutencao(cEu)
     Local cMelhor := ""
     Local oJ := Nil
     Local aDeles := Nil
+    Local aMem := Nil
+    Local aLote := {}
     Local nI := Nil
     Local nJ := Nil
     For nI := 1 To Len(aPeers)
@@ -498,6 +570,15 @@ Static Function Manutencao(cEu)
     TCSqlExec("DELETE FROM peers WHERE falhas >= " + Num(XO_FALHAS))
     If !Empty(cMelhor)
         BaixaDe(cMelhor)
+    EndIf
+    // Repasse que falhou nao se repetia: num no que nao minera, a tx ficaria parada para sempre.
+    // Quem ja tem responde sem repassar.
+    aMem := TCSqlQuery("SELECT texto AS T FROM mempool ORDER BY RANDOM() LIMIT 20")
+    For nI := 1 To Len(aMem)
+        aAdd(aLote, { aMem[nI]["T"], "" })
+    Next
+    If Len(aLote) > 0
+        PropagaTxs(aLote, cEu)
     EndIf
 Return
 
@@ -556,12 +637,13 @@ Static Function CotaSonda()
         "ON CONFLICT(id) DO UPDATE SET n = CASE WHEN janela = " + Num(nJanela) + " THEN n + 1 ELSE 1 END, janela = " + Num(nJanela))
 Return Val(cValToChar(TCSqlQuery("SELECT n AS N FROM sondas WHERE id = 1")[1]["N"])) <= XO_SONDAS
 
-// Baixa e aplica a cadeia do peer a partir de 10 blocos abaixo do nosso topo; se nem
-// isso encaixa, recomeca UMA vez desde a genese. Resposta com alturas fora de sequencia ou
+// Baixa e aplica a cadeia do peer a partir de 10 blocos abaixo do nosso topo; se nao encaixa,
+// recua 20, 40, 80... ate achar o ponto comum. Resposta com alturas fora de sequencia ou
 // com bloco invalido encerra, e ha um teto de requisicoes: um peer mentiroso nao prende o job.
 Static Function BaixaDe(cPeer)
     Local nDesde := Max(0, U_XoTopo()[1] - 10)
-    Local lRecomecou := nDesde == 0
+    Local nRecuo := 10
+    Local lAchou := .F.
     Local nReq := 0
     Local aT := {}
     Local cRes := ""
@@ -581,28 +663,28 @@ Static Function BaixaDe(cPeer)
             If cRes == "orfao"
                 Exit
             EndIf
+            lAchou := .T.
             // Bloco invalido: peer honesto nao manda; para de baixar dele.
             If cRes != "aceito" .And. cRes != "conhecido"
                 Return
             EndIf
         Next
         If cRes == "orfao"
-            If lRecomecou
+            If lAchou .Or. nDesde == 0
                 Return
             EndIf
-            lRecomecou := .T.
-            nDesde := 0
-        ElseIf Len(aT) < 50
-            Return
+            nRecuo := nRecuo * 2
+            nDesde := Max(0, nDesde - nRecuo)
         Else
-            nDesde += 50
+            // A resposta pode vir menor que 50 pelo teto de bytes: so a vazia encerra.
+            nDesde += Len(aT)
         EndIf
     EndDo
 Return
 
 Static Function BlocosDoPeer(cPeer, nDesde)
     Local oJ := JsonObject():New()
-    If FWHttpGet(U_XoUrl(cPeer) + "/blocos?desde=" + Num(nDesde)) != 200
+    If FWHttpGet(U_XoUrl(cPeer) + "/blocos?desde=" + Num(nDesde) + "&bytes=" + Num(XO_LOTE_PEDE)) != 200
         Return {}
     EndIf
     oJ:FromJson(FWHttpBody())
@@ -615,7 +697,7 @@ Return StrTokArr2(oJ["blocos"], ",", .T.)
 // XO_MAX_CAND. Sem esse teto, uma mempool cheia daria sempre um bloco que o proprio no recusa.
 Static Function Candidato(cMinerador)
     Local aTopo := U_XoTopo()
-    Local aAnt := U_XoBlocoNaAltura(aTopo[1])
+    Local aAnt := U_XoCabecaTopo()
     Local aTxs := { U_XoCoinbase(aTopo[1] + 1, cMinerador) }
     Local aMem := U_XoMempool(100)
     Local nBytes := 0
@@ -816,7 +898,7 @@ Static Function Enfileira(cTipo, cTexto, cOrigem)
         jRet["erro"] := "ocupado"
         Return jRet
     EndIf
-    If TCSqlExec("INSERT INTO fila (tipo, texto, origem) VALUES ('" + cTipo + "', '" + cTexto + "', '" + cOrigem + "')") < 0
+    If !TCSqlExec("INSERT INTO fila (tipo, texto, origem) VALUES ('" + cTipo + "', '" + cTexto + "', '" + cOrigem + "')")
         Return Recusa("ocupado")
     EndIf
     jRet["ok"] := .T.

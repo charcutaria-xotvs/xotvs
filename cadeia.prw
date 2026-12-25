@@ -5,6 +5,9 @@
 
 #define XO_FUTURO      7200
 #define XO_MAX_MEMPOOL 5000
+#define XO_DESFAZ      1000     // blocos do topo que podem ser desfeitos sem refazer a cadeia inteira
+// So o cabecalho do texto de um bloco (ate o primeiro ~): um bloco cheio passa de 1 MB.
+#define XO_SQL_CABECA  "substr(texto, 1, instr(texto || '~', '~') - 1)"
 
 // Cria as tabelas e a genese. Devolve "", "rede" se XOTVS_REDE e desconhecida ou se o
 // banco foi criado para outra rede (reaproveita-lo apagaria a cadeia na primeira
@@ -16,7 +19,13 @@ User Function XoBancoInicia()
     TCSqlExec("CREATE TABLE IF NOT EXISTS utxo (txid TEXT, indice INTEGER, valor INTEGER, endereco TEXT, altura INTEGER, PRIMARY KEY (txid, indice))")
     TCSqlExec("CREATE INDEX IF NOT EXISTS utxo_end ON utxo (endereco)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS mempool (id TEXT PRIMARY KEY, texto TEXT)")
-    TCSqlExec("CREATE TABLE IF NOT EXISTS fila (seq INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, texto TEXT, origem TEXT)")
+    // Saidas que cada bloco gastou, para desfaze-lo; e saidas que a mempool gasta.
+    TCSqlExec("CREATE TABLE IF NOT EXISTS desfaz (altura INTEGER, txid TEXT, indice INTEGER, valor INTEGER, endereco TEXT, criada INTEGER, PRIMARY KEY (altura, txid, indice))")
+    TCSqlExec("CREATE TABLE IF NOT EXISTS mem_gastos (ref TEXT PRIMARY KEY, id TEXT)")
+    TCSqlExec("CREATE INDEX IF NOT EXISTS mem_gastos_id ON mem_gastos (id)")
+    TCSqlExec("CREATE TABLE IF NOT EXISTS fila (seq INTEGER PRIMARY KEY AUTOINCREMENT, tipo TEXT, texto TEXT, origem TEXT, tentou INTEGER DEFAULT 0)")
+    // Banco de antes da 2.2.1 (se a coluna ja existe, o comando so falha).
+    TCSqlExec("ALTER TABLE fila ADD COLUMN tentou INTEGER DEFAULT 0")
     TCSqlExec("CREATE TABLE IF NOT EXISTS peers (endereco TEXT PRIMARY KEY, falhas INTEGER DEFAULT 0)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS config (chave TEXT PRIMARY KEY, valor TEXT)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS torneira (endereco TEXT, ip TEXT, dia TEXT)")
@@ -35,8 +44,9 @@ User Function XoBancoInicia()
     // Banco de antes da altura no utxo: cria a coluna e refaz o utxo pela cadeia ativa.
     If Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM pragma_table_info('utxo') WHERE name = 'altura'")[1]["N"])) == 0
         TCSqlExec("ALTER TABLE utxo ADD COLUMN altura INTEGER")
-        U_XoReconstroi(U_XoTopo()[2])
+        U_XoReconstroi(U_XoTopo()[2], .T.)
     EndIf
+    RefazMempool()
 Return ""
 
 // { nAltura, cHash, nEsforcoAcumulado } do topo da cadeia ativa.
@@ -59,7 +69,7 @@ User Function XoBitsPara(aAnt)
         Return aAnt[B_DIF]
     EndIf
     For nI := 1 To aRede[2] - 1
-        aIni := U_XoBlocoDeTexto(TCSqlQuery("SELECT texto AS T FROM blocos WHERE hash = '" + aIni[B_ANT] + "'")[1]["T"])
+        aIni := U_XoBlocoDeTexto(TCSqlQuery("SELECT " + XO_SQL_CABECA + " AS T FROM blocos WHERE hash = '" + aIni[B_ANT] + "'")[1]["T"])
     Next
 Return U_XoRetarget(aAnt[B_DIF], U_XoSegundos(aAnt[B_TS]) - U_XoSegundos(aIni[B_TS]), (aRede[2] - 1) * aRede[3], aRede[4])
 
@@ -96,7 +106,7 @@ User Function XoAceitaBloco(cTexto)
     If !Empty(cErro)
         Return cErro
     EndIf
-    aR := TCSqlQuery("SELECT texto AS T, esforco AS E FROM blocos WHERE hash = '" + aB[B_ANT] + "'")
+    aR := TCSqlQuery("SELECT " + XO_SQL_CABECA + " AS T, esforco AS E FROM blocos WHERE hash = '" + aB[B_ANT] + "'")
     If Len(aR) == 0
         // Orfao sem prova de esforco e lixo: nao vale um download do peer de origem.
         If aB[B_DIF] < U_XoRede()[4] .Or. !U_XoEsforcoOk(cHash, aB[B_DIF])
@@ -127,12 +137,14 @@ User Function XoAceitaBloco(cTexto)
     EndIf
 Return "aceito"
 
-// Torna cHashTopo a ponta da cadeia ativa, refazendo cadeia e UTXO desde a genese e
-// validando tudo. Se um bloco falhar, ele e seus descendentes sao apagados e a cadeia
-// volta para o melhor bloco restante. Devolve "" ou o codigo de erro do bloco ruim.
-// ponytail: reconstroi o UTXO do zero, O(altura); incremental se ficar lento
-User Function XoReconstroi(cHashTopo)
-    Local aAntigos := HashesAtivos()
+// Torna cHashTopo a ponta da cadeia ativa: desfaz os blocos ate o ancestral comum e aplica,
+// validando, os do ramo novo. Sem os dados para desfazer (ramo mais fundo que XO_DESFAZ, banco de
+// versao anterior) ou com lTudo, refaz cadeia e UTXO desde a genese: mesmo resultado, O(altura).
+// Se um bloco falhar, ele e seus descendentes sao apagados e a cadeia volta para o melhor bloco
+// restante. Devolve "" ou o codigo de erro do bloco ruim.
+User Function XoReconstroi(cHashTopo, lTudo)
+    Local aAntigos := {}
+    Local nComum := -1
     Local aTextos := {}
     Local aNovos := {}
     Local cHash := cHashTopo
@@ -143,7 +155,13 @@ User Function XoReconstroi(cHashTopo)
     Local nI := Nil
     Local nJ := Nil
     While .T.
-        aR := TCSqlQuery("SELECT texto AS T, anterior AS A, altura AS N FROM blocos WHERE hash = '" + cHash + "'")
+        aR := TCSqlQuery("SELECT b.texto AS T, b.anterior AS A, b.altura AS N, c.hash AS H FROM blocos b " + ;
+            "LEFT JOIN cadeia c ON c.altura = b.altura AND c.hash = b.hash WHERE b.hash = '" + cHash + "'")
+        If lTudo != .T. .And. ValType(aR[1]["H"]) == "C" .And. aR[1]["H"] == cHash
+            nComum := Val(cValToChar(aR[1]["N"]))
+            aAnt := U_XoBlocoDeTexto(aR[1]["T"])
+            Exit
+        EndIf
         aAdd(aTextos, aR[1]["T"])
         aAdd(aNovos, cHash)
         If Val(cValToChar(aR[1]["N"])) == 0
@@ -151,9 +169,16 @@ User Function XoReconstroi(cHashTopo)
         EndIf
         cHash := aR[1]["A"]
     EndDo
-    TCSqlExec("BEGIN IMMEDIATE")
-    TCSqlExec("DELETE FROM cadeia")
-    TCSqlExec("DELETE FROM utxo")
+    aAntigos := HashesAtivos(nComum)
+    Abre()
+    If nComum < 0
+        TCSqlExec("DELETE FROM cadeia")
+        TCSqlExec("DELETE FROM utxo")
+        TCSqlExec("DELETE FROM desfaz")
+    ElseIf !Desfaz(nComum)
+        TCSqlExec("ROLLBACK")
+        Return U_XoReconstroi(cHashTopo, .T.)
+    EndIf
     For nI := Len(aTextos) To 1 Step -1
         aB := U_XoBlocoDeTexto(aTextos[nI])
         If aAnt != Nil
@@ -181,8 +206,33 @@ User Function XoReconstroi(cHashTopo)
     Next
 Return ""
 
-Static Function HashesAtivos()
-    Local aR := TCSqlQuery("SELECT hash AS H FROM cadeia ORDER BY altura")
+// Tira da ponta os blocos acima de nAltura: apaga as saidas que criaram e devolve as que gastaram.
+// .F. se faltar dado ou se a soma do UTXO nao bater com o emitido (quem chama desfaz a transacao).
+Static Function Desfaz(nAltura)
+    Local nH := U_XoTopo()[1]
+    Local aB := Nil
+    Local nI := Nil
+    Local nJ := Nil
+    While nH > nAltura
+        aB := U_XoBlocoNaAltura(nH)
+        For nI := Len(aB[B_TXS]) To 1 Step -1
+            TCSqlExec("DELETE FROM utxo WHERE txid = '" + U_XoTxId(aB[B_TXS][nI]) + "'")
+            For nJ := 1 To Len(aB[B_TXS][nI][TX_ENT])
+                If !TCSqlExec("INSERT INTO utxo (txid, indice, valor, endereco, altura) SELECT txid, indice, valor, endereco, criada FROM desfaz WHERE altura = " + ;
+                        Num(nH) + " AND txid = '" + aB[B_TXS][nI][TX_ENT][nJ][E_TXID] + "' AND indice = " + Num(aB[B_TXS][nI][TX_ENT][nJ][E_IDX]))
+                    Return .F.
+                EndIf
+            Next
+        Next
+        TCSqlExec("DELETE FROM desfaz WHERE altura = " + Num(nH))
+        TCSqlExec("DELETE FROM cadeia WHERE altura = " + Num(nH))
+        nH--
+    EndDo
+Return Val(cValToChar(TCSqlQuery("SELECT COALESCE(SUM(valor), 0) AS N FROM utxo")[1]["N"])) == U_XoEmitido(nAltura)
+
+// Hashes da cadeia ativa acima de nAltura.
+Static Function HashesAtivos(nAltura)
+    Local aR := TCSqlQuery("SELECT hash AS H FROM cadeia WHERE altura > " + Num(nAltura) + " ORDER BY altura")
     Local aH := {}
     Local nI := Nil
     For nI := 1 To Len(aR)
@@ -205,7 +255,6 @@ User Function XoAceitaTx(cTexto)
     Local aTx := Nil
     Local cId := ""
     Local cErro := ""
-    Local aGastos := Nil
     Local nI := Nil
     If !U_XoCharsetOk(cTexto)
         Return "charset"
@@ -225,13 +274,13 @@ User Function XoAceitaTx(cTexto)
     If !Empty(cErro)
         Return cErro
     EndIf
-    aGastos := GastosMempool()
     For nI := 1 To Len(aTx[TX_ENT])
-        If aScan(aGastos, aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX])) > 0
+        If Len(TCSqlQuery("SELECT id FROM mem_gastos WHERE ref = '" + Ref(aTx[TX_ENT][nI]) + "'")) > 0
             Return "duplo"
         EndIf
     Next
     TCSqlExec("INSERT INTO mempool (id, texto) VALUES ('" + cId + "', '" + cTexto + "')")
+    AnotaGastos(aTx, cId)
 Return "aceito"
 
 // Ate nMax txs da mempool, validas contra o UTXO atual e sem conflito entre si.
@@ -281,18 +330,50 @@ User Function XoUtxosDe(cEndereco)
     Next
 Return aU
 
+// Saidas de cEndereco como o /utxos responde ("txid:indice:valor:altura,..."). Montado pelo banco:
+// juntar aqui as 13 mil saidas de um minerador custava 5 s de CPU por pedido.
+User Function XoUtxosTexto(cEndereco)
+    Local aR := Nil
+    If ValType(cEndereco) != "C" .Or. !EhHex64(cEndereco)
+        Return ""
+    EndIf
+    aR := TCSqlQuery("SELECT COALESCE(group_concat(t, ','), '') AS G FROM (SELECT txid || ':' || indice || ':' || valor || ':' || altura AS t " + ;
+        "FROM utxo WHERE endereco = '" + cEndereco + "' ORDER BY txid, indice)")
+Return aR[1]["G"]
+
 // Saidas gastas pelas txs da mempool, como "txid:indice".
 User Function XoGastosMempool()
-    Local aM := U_XoMempool(XO_MAX_MEMPOOL)
+    Local aR := TCSqlQuery("SELECT ref AS R FROM mem_gastos")
     Local aG := {}
     Local nI := Nil
-    Local nJ := Nil
-    For nI := 1 To Len(aM)
-        For nJ := 1 To Len(aM[nI][TX_ENT])
-            aAdd(aG, aM[nI][TX_ENT][nJ][E_TXID] + ":" + Num(aM[nI][TX_ENT][nJ][E_IDX]))
-        Next
+    For nI := 1 To Len(aR)
+        aAdd(aG, aR[nI]["R"])
     Next
 Return aG
+
+Static Function Ref(aEnt)
+Return aEnt[E_TXID] + ":" + Num(aEnt[E_IDX])
+
+Static Function AnotaGastos(aTx, cId)
+    Local nI := Nil
+    For nI := 1 To Len(aTx[TX_ENT])
+        TCSqlExec("INSERT OR IGNORE INTO mem_gastos (ref, id) VALUES ('" + Ref(aTx[TX_ENT][nI]) + "', '" + cId + "')")
+    Next
+Return
+
+// Na partida: a mempool pode ter sido escrita por versao sem mem_gastos. Reentra pela validacao,
+// o que tambem descarta as txs que nao valem mais.
+Static Function RefazMempool()
+    Local aR := TCSqlQuery("SELECT texto AS T FROM mempool ORDER BY rowid")
+    Local nI := Nil
+    Abre()
+    TCSqlExec("DELETE FROM mempool")
+    TCSqlExec("DELETE FROM mem_gastos")
+    For nI := 1 To Len(aR)
+        U_XoAceitaTx(aR[nI]["T"])
+    Next
+    TCSqlExec("COMMIT")
+Return
 
 // Textos dos blocos da cadeia ativa a partir de nAltura, em ordem crescente.
 User Function XoBlocosDesde(nAltura, nMax)
@@ -305,6 +386,17 @@ User Function XoBlocosDesde(nAltura, nMax)
     Next
 Return aT
 
+// Como XoBlocosDesde, ja juntos por virgula e ate nBytes (sempre ao menos um bloco).
+User Function XoBlocosTexto(nAltura, nMax, nBytes)
+    Local aR := TCSqlQuery("SELECT COALESCE(group_concat(t, ','), '') AS G FROM (SELECT t, a, n, SUM(LENGTH(t)) OVER (ORDER BY a) AS s FROM " + ;
+        "(SELECT b.texto AS t, c.altura AS a, ROW_NUMBER() OVER (ORDER BY c.altura) AS n FROM cadeia c JOIN blocos b ON b.hash = c.hash " + ;
+        "WHERE c.altura >= " + Num(nAltura) + " AND c.altura < " + Num(nAltura + nMax) + ") ORDER BY a) WHERE n = 1 OR s <= " + Num(nBytes))
+Return aR[1]["G"]
+
+// Bloco do topo sem as txs: para dificuldade, horario e hash.
+User Function XoCabecaTopo()
+Return U_XoBlocoDeTexto(TCSqlQuery("SELECT " + XO_SQL_CABECA + " AS T FROM blocos WHERE hash = '" + U_XoTopo()[2] + "'")[1]["T"])
+
 User Function XoBlocoNaAltura(nAltura)
     Local aT := U_XoBlocosDesde(nAltura, 1)
     If Len(aT) == 0
@@ -315,7 +407,7 @@ Return U_XoBlocoDeTexto(aT[1])
 // Liga o bloco (ja validado) na ponta: blocos, cadeia, UTXO e mempool, numa transacao.
 Static Function Aplica(aB, nEsforco)
     Local cHash := U_XoBlocoHash(aB)
-    TCSqlExec("BEGIN IMMEDIATE")
+    Abre()
     GravaBloco(aB, cHash, nEsforco)
     TCSqlExec("INSERT INTO cadeia (altura, hash) VALUES (" + Num(aB[B_ALT]) + ", '" + cHash + "')")
     AplicaTxs(aB)
@@ -331,14 +423,19 @@ Static Function AplicaTxs(aB)
         aTx := aB[B_TXS][nI]
         cId := U_XoTxId(aTx)
         For nJ := 1 To Len(aTx[TX_ENT])
+            TCSqlExec("INSERT OR REPLACE INTO desfaz (altura, txid, indice, valor, endereco, criada) SELECT " + Num(aB[B_ALT]) + ;
+                ", txid, indice, valor, endereco, altura FROM utxo WHERE txid = '" + aTx[TX_ENT][nJ][E_TXID] + "' AND indice = " + Num(aTx[TX_ENT][nJ][E_IDX]))
+            // Tx da mempool que gasta a mesma saida nunca mais vale: sem isto ela ficaria la para sempre.
+            TCSqlExec("DELETE FROM mempool WHERE id IN (SELECT id FROM mem_gastos WHERE ref = '" + Ref(aTx[TX_ENT][nJ]) + "')")
+            TCSqlExec("DELETE FROM mem_gastos WHERE id IN (SELECT id FROM mem_gastos WHERE ref = '" + Ref(aTx[TX_ENT][nJ]) + "')")
             TCSqlExec("DELETE FROM utxo WHERE txid = '" + aTx[TX_ENT][nJ][E_TXID] + "' AND indice = " + Num(aTx[TX_ENT][nJ][E_IDX]))
         Next
         For nJ := 1 To Len(aTx[TX_SAI])
             TCSqlExec("INSERT INTO utxo (txid, indice, valor, endereco, altura) VALUES ('" + cId + "', " + Num(nJ - 1) + ", " + ;
                 Num(aTx[TX_SAI][nJ][S_VALOR]) + ", '" + aTx[TX_SAI][nJ][S_END] + "', " + Num(aB[B_ALT]) + ")")
         Next
-        TCSqlExec("DELETE FROM mempool WHERE id = '" + cId + "'")
     Next
+    TCSqlExec("DELETE FROM desfaz WHERE altura <= " + Num(aB[B_ALT] - XO_DESFAZ))
 Return
 
 Static Function GravaBloco(aB, cHash, nEsforco)
@@ -368,18 +465,10 @@ Static Function ValidaCabecalho(aB, aAnt)
     EndIf
 Return ""
 
-Static Function GastosMempool()
-    Local aR := TCSqlQuery("SELECT texto AS T FROM mempool")
-    Local aG := {}
-    Local aTx := Nil
-    Local nI := Nil
-    Local nJ := Nil
-    For nI := 1 To Len(aR)
-        aTx := U_XoTxDeTexto(aR[nI]["T"])
-        If aTx != Nil
-            For nJ := 1 To Len(aTx[TX_ENT])
-                aAdd(aG, aTx[TX_ENT][nJ][E_TXID] + ":" + Num(aTx[TX_ENT][nJ][E_IDX]))
-            Next
-        EndIf
-    Next
-Return aG
+// Abre a transacao de escrita. Se outra conexao segura o banco alem dos 5 s de espera, insiste:
+// seguir sem ela gravaria o bloco comando a comando.
+Static Function Abre()
+    While !TCSqlExec("BEGIN IMMEDIATE")
+        Sleep(100)
+    EndDo
+Return

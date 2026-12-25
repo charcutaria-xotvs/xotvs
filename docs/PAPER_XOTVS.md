@@ -1,6 +1,6 @@
 # XOTVS, a criptomoeda da charcutaria OTVS: mineração, carteira e operação de um nó
 
-**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.2.0, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
+**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.2.1, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
 
 ## Resumo
 
@@ -321,7 +321,7 @@ Consulte `GET /status` no seu nó e no nó público. Estão na mesma cadeia quan
 curl -s http://127.0.0.1:18801/status
 curl -s https://xotvs.itmix.com.br/status
 # {"altura":14687,"bits":25,"esforco":...,"fila":0,"hash":"0000004...","mempool":0,
-#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.2.0"}
+#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.2.1"}
 ```
 
 `fila` é o que chegou e ainda não foi aplicado; deve voltar a zero em segundos.
@@ -367,5 +367,6 @@ curl -s https://xotvs.itmix.com.br/status
 - [`PROTOCOLO.md`](../PROTOCOLO.md): formato texto, constantes, reajuste e regras de validação.
 - [`TOKENS.md`](../TOKENS.md): formato e regras dos tokens.
 - [`DOCUMENTOS.md`](../DOCUMENTOS.md): registro de documentos.
+- [`ESTRESSE.md`](ESTRESSE.md): testes de estresse e limites conhecidos.
 - [`README.md`](../README.md): arquivos, testes e comandos rápidos.
 - [`docs/LANCAMENTO.md`](LANCAMENTO.md): regras do lançamento da rede comunidade.
