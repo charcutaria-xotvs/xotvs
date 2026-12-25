@@ -2,6 +2,7 @@
 // charcutaria XOTVS - logica da carteira usada pela de terminal (carteira.prw) e pela do
 // navegador (carteira_web.prw). Nenhuma funcao encerra o processo: erros voltam como codigo.
 #include "nucleo.prw"
+#include "tokens_formato.prw"
 
 // { {txid, indice, valor, altura}, ... } de cEnd segundo o no, ou Nil se o no nao respondeu.
 User Function XoCartUtxos(cNo, cEnd)
@@ -64,19 +65,27 @@ Return nS
 // Paga cValor fatias (texto so de digitos) de cNome para cDestino pelo no cNo.
 // Devolve { "", txid } ou { codigo_de_erro, "" }.
 User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
-    Local cEnd := U_XoEndereco(U_XoChavePub(cNome))
-    Local aU := Nil
-    Local aP := Nil
-    Local aTx := Nil
-    Local oJ := JsonObject():New()
-    Local oSt := Nil
-    Local cRede := ""
-    If ValType(cDestino) != "C" .Or. !EhHex64(cDestino)
+    If !DestinoOk(cDestino)
         Return { "destino_invalido", "" }
     EndIf
     If ValType(cValor) != "C" .Or. !EhNum(cValor) .Or. Val(cValor) <= 0
         Return { "valor_invalido", "" }
     EndIf
+Return U_XoCartManda(cNo, cNome, { { Val(cValor), cDestino } })
+
+// Monta, assina e envia uma tx de cNome com as saidas aFixas ({ {nValor, cEndereco}, ... }),
+// nessa ordem, e o troco no fim. Mesmo retorno de XoCartEnvia.
+User Function XoCartManda(cNo, cNome, aFixas)
+    Local cEnd := U_XoEndereco(U_XoChavePub(cNome))
+    Local aU := Nil
+    Local aP := Nil
+    Local aSai := {}
+    Local aTx := Nil
+    Local oJ := JsonObject():New()
+    Local oSt := Nil
+    Local cRede := ""
+    Local nTotal := 0
+    Local nI := Nil
     // A carteira nao tem XOTVS_REDE: assina para a rede do no (o id da tx depende dela).
     oSt := U_XoCartStatus(cNo)
     If oSt == Nil .Or. ValType(oSt["rede"]) != "C" .Or. Empty(oSt["rede"])
@@ -87,11 +96,19 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     If aU == Nil
         Return { "no_indisponivel", "" }
     EndIf
-    aP := U_XoPagamento(aU, {}, cDestino, Val(cValor), cEnd)
+    For nI := 1 To Len(aFixas)
+        nTotal += aFixas[nI][S_VALOR]
+        aAdd(aSai, aFixas[nI])
+    Next
+    aP := U_XoPagamento(aU, {}, aFixas[1][S_END], nTotal, cEnd)
     If aP == Nil
         Return { "saldo_insuficiente", "" }
     EndIf
-    aTx := U_XoAssina({ aP[1], aP[2], 0 }, cNome, cRede)
+    // XoPagamento devolve o total numa saida so e, se houver, o troco na segunda.
+    If Len(aP[2]) > 1
+        aAdd(aSai, aP[2][2])
+    EndIf
+    aTx := U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede)
     If FWHttpPost(U_XoUrl(cNo) + "/tx", '{"tx":"' + U_XoTxTexto(aTx) + '"}', "application/json") != 200
         Return { "no_indisponivel", "" }
     EndIf
@@ -100,3 +117,85 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
         Return { cValToChar(oJ["erro"]), "" }
     EndIf
 Return { "", U_XoTxId(aTx, cRede) }
+
+// { "", { { cToken, cSimbolo, nCasas, nQuantidade }, ... } } de cEnd, ou { codigo_de_erro, {} }.
+User Function XoCartTokens(cNo, cEnd)
+    Local oJ := JsonObject():New()
+    Local aS := {}
+    Local aIt := Nil
+    Local aP := Nil
+    Local nI := Nil
+    If FWHttpGet(U_XoUrl(cNo) + "/tokens/saldo/" + cEnd) != 200
+        Return { "no_indisponivel", {} }
+    EndIf
+    // No anterior a 2.1.0 responde outra coisa (404 ou a pagina do explorador).
+    If Left(AllTrim(FWHttpBody()), 1) != "{"
+        Return { "sem_tokens", {} }
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    If oJ["ok"] != .T. .Or. ValType(oJ["tokens"]) != "C"
+        If ValType(oJ["erro"]) == "C"
+            Return { oJ["erro"], {} }
+        EndIf
+        Return { "sem_tokens", {} }
+    EndIf
+    If Empty(oJ["tokens"])
+        Return { "", {} }
+    EndIf
+    aIt := StrTokArr2(oJ["tokens"], ",", .T.)
+    For nI := 1 To Len(aIt)
+        aP := StrTokArr2(aIt[nI], ":", .T.)
+        If Len(aP) != 4 .Or. !EhNum(aP[3]) .Or. !EhNum(aP[4])
+            Return { "no_indisponivel", {} }
+        EndIf
+        aAdd(aS, { aP[1], aP[2], Val(aP[3]), Val(aP[4]) })
+    Next
+Return { "", aS }
+
+// Envia o comando cOp (XO_TOK_*) de cQtd unidades (texto so de digitos). cRef: U_XoTokRef na
+// emissao, id do token nas outras. A emissao vai para a propria carteira; a queima ignora
+// cDestino. Mesmo retorno de XoCartEnvia.
+User Function XoCartToken(cNo, cNome, cOp, cQtd, cRef, cDestino)
+    Local cEnd := U_XoEndereco(U_XoChavePub(cNome))
+    Local aT := Nil
+    Local cDado := ""
+    Local nTem := 0
+    Local nI := Nil
+    If ValType(cQtd) != "C" .Or. !EhNum(cQtd) .Or. Val(cQtd) <= 0
+        Return { "quantidade_invalida", "" }
+    EndIf
+    cDado := U_XoTokDado(cOp, Val(cQtd), cRef)
+    If Empty(cDado)
+        If cOp == XO_TOK_EMITIR
+            Return { "simbolo_invalido", "" }
+        EndIf
+        Return { "token_invalido", "" }
+    EndIf
+    If cOp == XO_TOK_EMITIR
+        cDestino := cEnd
+    ElseIf cOp == XO_TOK_TRANSFERIR .And. !DestinoOk(cDestino)
+        Return { "destino_invalido", "" }
+    EndIf
+    aT := U_XoCartTokens(cNo, cEnd)
+    If !Empty(aT[1])
+        Return { aT[1], "" }
+    EndIf
+    If cOp != XO_TOK_EMITIR
+        For nI := 1 To Len(aT[2])
+            If aT[2][nI][1] == cRef
+                nTem := aT[2][nI][4]
+            EndIf
+        Next
+        If nTem < Val(cQtd)
+            Return { "saldo_token_insuficiente", "" }
+        EndIf
+    EndIf
+    If cOp == XO_TOK_QUEIMAR
+        Return U_XoCartManda(cNo, cNome, { { 1, cDado } })
+    EndIf
+Return U_XoCartManda(cNo, cNome, { { 1, cDado }, { 1, cDestino } })
+
+// Endereco de verdade: um "endereco" que e comando de token faria quem paga mover ou queimar
+// os proprios tokens.
+Static Function DestinoOk(cDestino)
+Return ValType(cDestino) == "C" .And. EhHex64(cDestino) .And. !U_XoTokEhDado(cDestino)

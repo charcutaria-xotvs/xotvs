@@ -76,7 +76,7 @@ usam `curl` e `python3`.
 | `tokens.prw` | indexador de tokens, opcional e fora do consenso |
 | `xotvs.prw` | o nó: rotas REST + job que aplica a fila, propaga, mantém peers e minera |
 | `carteira.sh` | abre a carteira no navegador (servidor local `carteira_web.prw` + `carteira.html`) |
-| `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar |
+| `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar, tokens |
 | `carteira_comum.prw` | lógica comum às duas carteiras |
 | `qr.js` | texto dos QR codes da carteira (`xotvs:<endereço>[?valor=<fatias>]`) |
 | `vendor/` | bibliotecas de QR code de terceiros, servidas pela própria carteira ([origem e licenças](vendor/LEIA-ME.md)) |
@@ -117,6 +117,23 @@ XOTVS_ACAO=enviar XOTVS_CARTEIRA=alice XOTVS_NO=https://xotvs.itmix.com.br \
 `saldo` imprime `saldo=` (tudo) e `confirmado=` (só saídas com 6 ou mais confirmações, o
 que vale como pagamento firme). As chaves ficam em `~/.advpp/keys/<nome>.{private,public}.json`
 (a privada cifrada com a senha). Quem perde a chave ou a senha perde as moedas.
+
+### Tokens
+
+Qualquer carteira com saldo pode emitir um token próprio, e transferir ou queimar os que tem. Os
+tokens ficam fora do consenso: leia [TOKENS.md](TOKENS.md) antes de dar valor a um. O nó usado
+precisa ter `"tokens": true` no config.
+
+```sh
+export XOTVS_CARTEIRA=alice XOTVS_NO=127.0.0.1:18801
+XOTVS_ACAO=emitir XOTVS_SIMBOLO=PRESUNTO XOTVS_CASAS=2 XOTVS_QUANTIDADE=100000 advplc run carteira.prw   # 1000,00; imprime id_token=
+XOTVS_ACAO=tokens advplc run carteira.prw                                    # token=<id>:<simbolo>:<casas>:<quantidade>
+XOTVS_ACAO=transferir XOTVS_ID_TOKEN=<id> XOTVS_QUANTIDADE=2500 XOTVS_DESTINO=<endereco> advplc run carteira.prw
+XOTVS_ACAO=queimar XOTVS_ID_TOKEN=<id> XOTVS_QUANTIDADE=500 advplc run carteira.prw
+```
+
+O símbolo não é único: confira sempre o id. Espere o bloco (`tokens` mostra o saldo novo) antes
+de enviar outra transação da mesma carteira.
 
 ### Torneira
 
@@ -200,7 +217,7 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
-sh testes/cenario_tokens.sh      # tokens: indexador e rotas, nó sem tokens
+sh testes/cenario_tokens.sh      # tokens: rotas, emitir, transferir, queimar, nó sem tokens
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)
 sh testes/cenario_script.sh      # instalador de um comando (soma SHA-256) e ramo macOS simulado
