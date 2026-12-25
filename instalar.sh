@@ -5,7 +5,7 @@
 #   como root: servico do sistema, arquivos em /var/lib/xotvs
 #   sem root:  servico de usuario, arquivos em ~/.local/share/xotvs (para subir no boot
 #              sem login: loginctl enable-linger $USER)
-# Requer: advplc (X-Polio >= 6.1.0) no PATH e systemd.
+# Requer: advplc (X-Polio >= 6.7.0) no PATH e systemd.
 set -eu
 [ $# -ge 1 ] || { echo "uso: $0 <config.json> [rede]"; exit 1; }
 CFG=$(realpath "$1"); REDE=${2:-comunidade}

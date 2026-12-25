@@ -5,7 +5,7 @@
 #   3. minera a genese (24 bits) e grava as constantes em nucleo.prw;
 #   4. confere a genese contra a regra publica e roda os testes; falhou, desfaz.
 # Saida: 0 = lancada (ou ja estava), 2 = ainda esperando o Bitcoin, 1 = erro.
-# Requer: advplc (X-Polio >= 6.1.0), curl, python3.
+# Requer: advplc (X-Polio >= 6.7.0), curl, python3.
 set -eu
 cd "$(dirname "$0")/.."
 export TZ=UTC

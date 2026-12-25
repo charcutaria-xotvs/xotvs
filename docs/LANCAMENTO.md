@@ -1,17 +1,15 @@
 # Lançamento da rede comunidade da XOTVS, a criptomoeda da charcutaria OTVS
 
 A rede comunidade é a rede de uso: nasce uma vez e não é reiniciada. A rede de teste
-(`teste-1`) termina no lançamento.
+(`teste-1`) terminou no lançamento.
+
+**Lançada em 13/12/2026, às 21h15 (horário de Brasília).** Este documento guarda as regras
+publicadas antes do lançamento e como conferi-las.
 
 ## Quando
 
-No **bloco 980 050 do Bitcoin**, previsto para a **noite de domingo, 13/12/2026, entre 21h e
-23h (horário de Brasília)**. A estimativa é de 13/12 às 7h30, quando faltavam 87 blocos: o
-Bitcoin vinha fazendo um bloco a cada 8,8 minutos, mais rápido que os 10 minutos nominais, e
-por isso a previsão anterior (madrugada de segunda, 14/12, por volta das 2h) ficou para trás.
-Nesse ritmo, o 980 050 sai por volta das 20h20 e o lançamento por volta das 21h10; a 10 minutos
-por bloco, por volta das 22h e das 23h. A hora exata depende do Bitcoin; o lançamento acontece
-quando esse bloco tiver 6 confirmações (cerca de uma hora depois dele).
+No **bloco 980 050 do Bitcoin**, com 6 confirmações. A previsão publicada era a noite daquele
+domingo, entre 21h e 23h.
 
 ## Regras
 
@@ -20,8 +18,8 @@ quando esse bloco tiver 6 confirmações (cerca de uma hora depois dele).
    Ninguém conhece esse hash antes, então ninguém consegue minerar a rede antes.
 2. **Sem pré-mineração e sem reserva.** A gênese não tem transações; toda moeda nasce de
    coinbase, para quem minerar.
-3. **Código público antes.** O código da rede comunidade já está no repositório, com a
-   gênese vazia (`XO_COM_BTC_HASH ""`). No lançamento muda só essa linha e as duas seguintes
+3. **Código público antes.** O código da rede comunidade já estava no repositório, com a
+   gênese vazia (`XO_COM_BTC_HASH ""`). No lançamento mudou só essa linha e as duas seguintes
    (`XO_COM_TS`, `XO_COM_NONCE`), num commit que qualquer um confere.
 4. **Dificuldade inicial de 24 bits**, reajustada pelas regras de `PROTOCOLO.md`.
 
@@ -42,13 +40,12 @@ XOTVS_REDE=comunidade XOTVS_BTC_ALTURA=980050 XOTVS_BTC_HASH=<hash do bloco> \
 
 ## Depois do lançamento
 
-- Os nós trocam `XOTVS_REDE=teste` por `XOTVS_REDE=comunidade` (`sh instalar.sh meu-no.json comunidade`).
-- A cada versão, um ponto de controle novo fixa um bloco recente: nenhuma reorganização volta
-  para trás dele.
+- Os nós trocaram `XOTVS_REDE=teste` por `XOTVS_REDE=comunidade` (hoje o padrão do `instalar.sh`).
+- O protocolo aceita pontos de controle, que impedem uma reorganização de voltar para trás de um
+  bloco. Até a versão 2.1.0, a rede comunidade não tem nenhum publicado.
 - Pagamento firme: 6 confirmações (`confirmado=` na carteira).
 
 ## Limites que continuam
 
 Rede pequena: quem juntar mais da metade da velocidade de mineração consegue reescrever os
-blocos depois do último ponto de controle. Para uso entre amigos, espere as 6 confirmações
-e não aceite valores altos.
+blocos. Para uso entre amigos, espere as 6 confirmações e não aceite valores altos.

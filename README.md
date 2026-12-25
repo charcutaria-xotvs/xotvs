@@ -18,7 +18,7 @@ barbante no peito, as pontas amarradas da tripa como orelhas e fatias de salame 
 > de teste `teste-1` terminou no lançamento. Para entrar sem complicação: no Linux e no macOS,
 > `curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh`; no Windows, o
 > [instalador](#instaladores); ou, à mão: instale o `advplc`
-> (X-Polio ≥ 6.1.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
+> (X-Polio ≥ 6.7.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
 > torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
 > [Carteira](#carteira) e [Nó](#nó)).
@@ -31,12 +31,14 @@ dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
 **Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
 980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
-(2026-12-06 a 2026-12-13) terminou no lançamento. Software novo e sem
+(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.1.0, com
+[tokens](#tokens) fora do consenso e o mesmo protocolo da 2.0.1. Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
 - Explorador e nó público: <https://xotvs.itmix.com.br>
 - Protocolo: [`PROTOCOLO.md`](PROTOCOLO.md)
+- Tokens: [`TOKENS.md`](TOKENS.md)
 - Guia de mineração, carteira e nó: [`docs/PAPER_XOTVS.md`](docs/PAPER_XOTVS.md) ([PDF](docs/PAPER_XOTVS.pdf))
 - Licença: [AGPL-3.0](LICENSE)
 
@@ -63,7 +65,7 @@ Supply para agregadores: `GET /supply/circulante`, `/supply/total` e `/supply/ma
 
 ## Requisito
 
-`advplc` (X-Polio ≥ 6.1.0) no `PATH`, Linux com systemd para rodar como serviço. Os testes
+`advplc` (X-Polio ≥ 6.7.0) no `PATH`, Linux com systemd para rodar como serviço. Os testes
 usam `curl` e `python3`.
 
 ## Arquivos

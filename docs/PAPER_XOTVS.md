@@ -1,6 +1,6 @@
 # XOTVS, a criptomoeda da charcutaria OTVS: mineração, carteira e operação de um nó
 
-**Versão do documento:** dezembro de 2026, protocolo 2, rede de teste `teste-1` e rede comunidade (a partir do bloco 980 050 do Bitcoin), X-Polio 6.1.0.
+**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.1.0, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
 
 ## Resumo
 
@@ -8,10 +8,10 @@ A XOTVS é a criptomoeda da charcutaria OTVS: pequena, escrita em X-Polio para s
 ponta: uma blockchain própria, com prova de esforço sobre SHA-256, transações no modelo UTXO
 assinadas com um esquema híbrido pós-quântico (ML-DSA-65+Ed25519), dificuldade reajustada a
 cada 30 blocos, emissão limitada e nós que conversam por HTTP/JSON. Este documento explica
-três coisas práticas: como a mineração funciona e como participar dela, qual carteira usar e
-como guardá-la, e como montar um nó e ligá-lo à rede. Os números citados foram medidos na
-rede de teste em 06/12/2026. Moedas da rede de teste não têm valor; a rede de uso é a
-comunidade, lançada conforme `docs/LANCAMENTO.md`.
+quatro coisas práticas: como a mineração funciona e como participar dela, qual carteira usar e
+como guardá-la, como emitir e mover tokens, e como montar um nó e ligá-lo à rede. Os números
+de mineração foram medidos em 06/12/2026 na rede de teste `teste-1`, encerrada no lançamento.
+A rede de uso é a comunidade, lançada conforme `docs/LANCAMENTO.md`.
 
 ## 1. Visão geral
 
@@ -27,7 +27,7 @@ especial: o nó público `https://xotvs.itmix.com.br` é só um ponto de entrada
 | Tempo de bloco | alvo de 60 s |
 | Prova | hash SHA-256 do cabeçalho começando com `bits` bits zero |
 | Reajuste | a cada 30 blocos, no máximo ±4 bits |
-| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle |
+| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle, se houver |
 | Pagamento firme | 6 confirmações (~6 min) |
 | Taxa de transação | nenhuma: a soma das entradas é igual à das saídas |
 | Assinatura | ML-DSA-65+Ed25519, fixa na rede |
@@ -48,8 +48,8 @@ altura | anterior | timestamp | bits | raiz_tx | nonce
 ```
 
 O minerador monta um bloco candidato sobre o topo da sua cadeia: a coinbase com a recompensa
-da altura para o seu endereço, mais até 100 transações da mempool. Testa nonces em lotes de
-10 000. Ao achar um válido, aplica o bloco e o repassa aos vizinhos. Entre um lote e outro
+da altura para o seu endereço, mais até 100 transações da mempool que somem no máximo 1 MB.
+Testa nonces em lotes de 10 000. Ao achar um válido, aplica o bloco e o repassa aos vizinhos. Entre um lote e outro
 processa o que chegou da rede: se outro minerador ganhou a altura, o próximo candidato já sai
 sobre o bloco novo.
 
@@ -61,9 +61,9 @@ Com `bits = b`, cada tentativa acerta com probabilidade `1/2^b`. Com 26 bits sã
 A cada 30 blocos o nó compara o tempo das últimas 29 transições com o alvo (29 × 60 s). Se a
 rede andou 1,5 vez mais rápido, soma 1 bit (dobra o esforço); 3 vezes, 2 bits; e assim até 4.
 Se andou 1,5 vez mais devagar, tira bits do mesmo jeito. Entre 2/3 e 3/2 do alvo nada muda.
-O piso é de 20 bits na rede de teste.
+O piso é de 20 bits; a comunidade começou em 24.
 
-Na rede de teste, as duas primeiras janelas ficaram assim:
+Na `teste-1`, as duas primeiras janelas ficaram assim:
 
 | Blocos | bits | Tempo médio por bloco |
 |---|---|---|
@@ -100,7 +100,7 @@ procurando blocos. Ao mudar a configuração, reinicie o nó.
 
 Três cuidados:
 
-- **Mesma rede em todos os nós.** O id da rede (`teste-1`) fica gravado na base no primeiro
+- **Mesma rede em todos os nós.** O id da rede (`comunidade-1`) fica gravado na base no primeiro
   uso; um nó que sobe com outra rede sobre a mesma base recusa a partida, e nós de redes
   diferentes não se aceitam como peers.
 - **Relógio certo, em UTC.** O timestamp do bloco é o relógio do minerador, nunca menor que o
@@ -180,8 +180,8 @@ firme com 6 confirmações** (o bloco da transação e mais 5, cerca de 6 minuto
 mostra os dois números: `saldo=` conta tudo, `confirmado=` só as saídas com 6 ou mais
 confirmações; o explorador mostra o mesmo para qualquer endereço.
 
-Além disso, cada versão do código traz pontos de controle: blocos fixos que nenhum nó aceita
-trocar. Uma reescrita da cadeia só pode mexer no que veio depois do último ponto.
+O protocolo também aceita pontos de controle, blocos fixos que nenhum nó aceita trocar. Até a
+versão 2.1.0 a rede comunidade não tem nenhum publicado: hoje a proteção são as confirmações.
 
 ### 3.5 Guarda da carteira
 
@@ -191,17 +191,41 @@ trocar. Uma reescrita da cadeia só pode mexer no que veio depois do último pon
   definida na hora ou um cofre de senhas.
 - **Um nó minerador não precisa da chave privada**, só do endereço público.
 
-## 4. Como montar um nó
+## 4. Tokens
 
-### 4.1 Requisitos
+Desde a versão 2.1.0 dá para emitir, transferir e queimar tokens com transações XOTVS comuns.
+Os mineradores veem um pagamento normal; quem dá sentido ao token é um indexador, que roda nos
+nós com `"tokens": true`. O consenso não mudou: nós antigos continuam na mesma rede.
 
-- `advplc` do **X-Polio 6.1.0 ou mais novo** no `PATH`.
-- Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `xotvs.prw`, `carteira.prw`,
-  `carteira_comum.prw` e `explorador.html`.
+| Ação | Comando, com `XOTVS_CARTEIRA` e `XOTVS_NO` definidos | Saída |
+|---|---|---|
+| emitir | `XOTVS_ACAO=emitir XOTVS_SIMBOLO=<3 a 12, A-Z e 0-9> XOTVS_CASAS=<0 a 8> XOTVS_QUANTIDADE=<n> ...` | `enviado=<txid>` e `id_token=<id>` |
+| saldo | `XOTVS_ACAO=tokens ...` | `token=<id>:<símbolo>:<casas>:<quantidade>` |
+| transferir | `XOTVS_ACAO=transferir XOTVS_ID_TOKEN=<id> XOTVS_QUANTIDADE=<n> XOTVS_DESTINO=<end> ...` | `enviado=<txid>` |
+| queimar | `XOTVS_ACAO=queimar XOTVS_ID_TOKEN=<id> XOTVS_QUANTIDADE=<n> ...` | `enviado=<txid>` |
+
+A quantidade vai na menor unidade do token: com 2 casas, `100000` são 1000,00. O nó consultado
+precisa ter `"tokens": true`.
+
+- **O símbolo não identifica um token.** Qualquer um pode repetir o símbolo de outro; confira o id.
+- **A validade não vem do consenso.** Uma transferência sem saldo entra no bloco e é ignorada
+  pelo indexador. Trate como firme com 6 confirmações.
+- **A emissão é única**, sem reemissão, e cada comando prende para sempre 1 fatia.
+
+Só a carteira de terminal tem tokens; a do navegador ainda não. As regras completas estão em
+[`TOKENS.md`](../TOKENS.md).
+
+## 5. Como montar um nó
+
+### 5.1 Requisitos
+
+- `advplc` do **X-Polio 6.7.0 ou mais novo** no `PATH` (os instaladores já o trazem).
+- Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `tokens.prw`, `tokens_formato.prw`,
+  `xotvs.prw`, `carteira.prw`, `carteira_comum.prw` e `explorador.html`.
 - Linux com systemd para rodar como serviço (de sistema ou de usuário).
-- Uma porta TCP livre. Endereço público é opcional (ver 4.2).
+- Uma porta TCP livre. Endereço público é opcional (ver 5.2).
 
-### 4.2 Configuração
+### 5.2 Configuração
 
 Parta do `no.exemplo.json`:
 
@@ -223,6 +247,7 @@ Parta do `no.exemplo.json`:
 | `endereco_minerador` | endereço que recebe a coinbase |
 | `minerar` | `true` para procurar blocos |
 | `ocultar_privados` | `true` para `GET /peers` não revelar endereços de rede interna |
+| `tokens` | `true` para o nó indexar tokens e responder em `/tokens/...` (seção 4); desligado por padrão |
 | `torneira` | opcional: `{"chave": nome, "valor": fatias, "por_dia": n}` liga a torneira, que paga com a chave `nome` deste nó; a senha dela vai no ambiente do serviço (`<NOME>_PQ_PASS`), e convém apontar `endereco_minerador` para o endereço da torneira |
 
 **Nó sem endereço público** (`"eu": ""`), o caso de quem está atrás de NAT doméstico: não se
@@ -232,19 +257,19 @@ minuto. Os blocos que minera ele mesmo entrega aos peers.
 **Nó com endereço público**: `eu` é o endereço alcançável de fora (`203.0.113.7:18801` ou
 `https://no.exemplo.com`). Os peers o aprendem pelo anúncio e o repassam adiante.
 
-### 4.3 Rodar à mão
+### 5.3 Rodar à mão
 
 ```sh
-TZ=UTC XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no.db
+TZ=UTC XOTVS_REDE=comunidade XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-path meu-no-comunidade.db
 ```
 
-Ao subir, o nó cria a base com a gênese da rede de teste, confere os peers, aprende os peers
+Ao subir, o nó cria a base com a gênese da rede, confere os peers, aprende os peers
 deles e baixa a cadeia de quem tiver mais esforço. Depois aplica o que chega e minera.
 
-### 4.4 Rodar como serviço
+### 5.4 Rodar como serviço
 
 ```sh
-sh instalar.sh meu-no.json          # rede de teste; segundo argumento escolhe outra
+sh instalar.sh meu-no.json          # rede comunidade
 ```
 
 | Quem roda | Pasta do nó | Unit |
@@ -257,23 +282,24 @@ A unit roda com `TZ=UTC`, `nice 19`, reinicia em falha após 30 s (no máximo 5 
 usuário comum, o serviço só sobe no boot sem login com *linger*
 (`loginctl enable-linger $USER`).
 
-### 4.5 Expor o nó com segurança
+### 5.5 Expor o nó com segurança
 
 O protocolo não autentica os nós: qualquer um que alcance a porta pode enviar blocos e
 transações, e as regras de validação descartam o inválido. Para um nó público:
 
 - **TLS na frente.** Um proxy reverso (nginx, Caddy ou um túnel como o do Cloudflare) termina
   o HTTPS e repassa para `127.0.0.1:<porta>`; o `eu` passa a ser `https://<seu domínio>`.
-  O nó público da rede de teste roda assim, sem porta aberta no roteador.
+  O nó público roda assim, sem porta aberta no roteador.
 - **Limite por origem.** Atrás do Cloudflare, o nó lê `CF-Connecting-IP` e recusa (`limite`)
   mais de 100 escritas (`POST /bloco`, `/tx`, `/peers`) a cada 10 s por IP, ou por prefixo
   /64 em IPv6. Tráfego da rede interna não conta.
 - **Filas limitadas.** A fila de entrada aceita até 2000 itens (`ocupado`), a mempool até
-  5000 transações (`cheia`) e um corpo HTTP até 10 MiB.
+  5000 transações (`cheia`) e um corpo HTTP até 10 MiB. Uma transação acima de 1 MB é
+  recusada (`tamanho`), porque não caberia no bloco que o nó monta.
 - **Nada de rede interna à mostra.** Com `ocultar_privados`, `GET /peers` omite endereços
   10/8, 172.16/12, 192.168/16 e 127/8.
 
-### 4.6 Conferir
+### 5.6 Conferir
 
 Consulte `GET /status` no seu nó e no nó público. Estão na mesma cadeia quando `altura` e
 `hash` coincidem:
@@ -281,14 +307,14 @@ Consulte `GET /status` no seu nó e no nó público. Estão na mesma cadeia quan
 ```sh
 curl -s http://127.0.0.1:18801/status
 curl -s https://xotvs.itmix.com.br/status
-# {"altura":69,"bits":26,"esforco":...,"fila":0,"hash":"0000000...","mempool":0,
-#  "peers":7,"proximos_bits":26,"recompensa":5000000000,"rede":"teste-1","versao":"2.0.0"}
+# {"altura":14687,"bits":25,"esforco":...,"fila":0,"hash":"0000004...","mempool":0,
+#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.1.0"}
 ```
 
 `fila` é o que chegou e ainda não foi aplicado; deve voltar a zero em segundos.
 `proximos_bits` é a dificuldade do próximo bloco.
 
-### 4.7 Operação
+### 5.7 Operação
 
 | Tarefa | Como |
 |---|---|
@@ -299,7 +325,7 @@ curl -s https://xotvs.itmix.com.br/status
 | atualizar o X-Polio | trocar o `advplc` e reiniciar o serviço |
 | começar do zero | parar, apagar `<nome>-<rede>.db` e subir: o nó baixa a cadeia dos peers |
 
-### 4.8 Problemas comuns
+### 5.8 Problemas comuns
 
 | Sintoma | Causa provável |
 |---|---|
@@ -309,21 +335,21 @@ curl -s https://xotvs.itmix.com.br/status
 | blocos minerados recusados com `futuro` | relógio adiantado; sincronize com NTP |
 | saldo menor que o esperado | bloco perdido numa reorganização, ou consulta num nó atrasado |
 
-## 5. Limites
+## 6. Limites
 
-- **Software novo e sem auditoria externa.** Rede de teste é para achar defeitos.
+- **Software novo e sem auditoria externa.** Use com valores pequenos.
 - **Mineração em uma thread por nó.** Mais núcleos exigem mais nós.
 - **Valores até 15 dígitos por saída.** Uma saída leva no máximo 999 999 999 999 999 fatias,
   pouco menos de 10 milhões de XOTVS.
 - **Sem taxas.** Com blocos de até 500 transações, um ataque de spam pode lotar a mempool;
   o limite por IP e o teto da mempool contêm, mas não resolvem.
 - **Ataque de maioria.** Quem tiver mais da metade da velocidade de hash da rede reescreve os
-  blocos depois do último ponto de controle. Numa rede pequena isso custa pouco (uma placa de
-  vídeo supera a rede inteira): é o maior risco de qualquer moeda nova. Por isso as
-  6 confirmações e valores pequenos.
+  blocos. Numa rede pequena isso custa pouco (uma placa de vídeo supera a rede inteira): é o
+  maior risco de qualquer moeda nova. Por isso as 6 confirmações e valores pequenos.
 
 ## Referências
 
 - [`PROTOCOLO.md`](../PROTOCOLO.md): formato texto, constantes, reajuste e regras de validação.
+- [`TOKENS.md`](../TOKENS.md): formato e regras dos tokens.
 - [`README.md`](../README.md): arquivos, testes e comandos rápidos.
-- [`docs/LANCAMENTO.md`](LANCAMENTO.md): regras do lançamento da rede principal.
+- [`docs/LANCAMENTO.md`](LANCAMENTO.md): regras do lançamento da rede comunidade.
