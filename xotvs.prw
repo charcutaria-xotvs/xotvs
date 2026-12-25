@@ -8,6 +8,7 @@
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
+#define XO_MAX_CAND  1000000  // bytes de txs no bloco candidato; o protocolo recusa texto acima de 2 MB
 #define XO_CICLO     60      // segundos entre manutencoes; XOTVS_CICLO muda (testes)
 #define XO_FALHAS    30
 #define XO_LIMITE    100     // escritas por IP publico a cada 10 s
@@ -192,7 +193,8 @@ User Function XoRPedeTorneira(oParam)
     If Limitado(cIp)
         Return Recusa("limite")
     EndIf
-    If ValType(cEnd) != "C" .Or. !EhHex64(cEnd)
+    // Comando de token no lugar do endereco seria assinado com a chave da torneira.
+    If ValType(cEnd) != "C" .Or. !EhHex64(cEnd) .Or. U_XoTokEhDado(cEnd)
         Return Recusa("endereco")
     EndIf
     // ponytail: confere-e-grava sem trava; dois pedidos simultaneos do mesmo endereco podem
@@ -537,15 +539,22 @@ Static Function BlocosDoPeer(cPeer, nDesde)
     EndIf
 Return StrTokArr2(oJ["blocos"], ",", .T.)
 
-// Bloco candidato sobre o topo atual: coinbase + ate 100 txs da mempool.
+// Bloco candidato sobre o topo atual: coinbase + ate 100 txs da mempool que caibam em
+// XO_MAX_CAND. Sem esse teto, uma mempool cheia daria sempre um bloco que o proprio no recusa.
 Static Function Candidato(cMinerador)
     Local aTopo := U_XoTopo()
     Local aAnt := U_XoBlocoNaAltura(aTopo[1])
     Local aTxs := { U_XoCoinbase(aTopo[1] + 1, cMinerador) }
     Local aMem := U_XoMempool(100)
+    Local nBytes := 0
+    Local nTx := 0
     Local nI := Nil
     For nI := 1 To Len(aMem)
-        aAdd(aTxs, aMem[nI])
+        nTx := Len(U_XoTxTexto(aMem[nI]))
+        If nBytes + nTx <= XO_MAX_CAND
+            nBytes += nTx
+            aAdd(aTxs, aMem[nI])
+        EndIf
     Next
 Return { aTopo[1] + 1, aTopo[2], U_XoTimestamp(aAnt), U_XoBitsPara(aAnt), U_XoRaizTx(aTxs), 0, aTxs }
 
@@ -632,7 +641,7 @@ Static Function PagaTorneira(cEnd, cEu)
     Local aP := Nil
     Local cTx := ""
     Local cRes := ""
-    If oT == Nil
+    If oT == Nil .Or. U_XoTokEhDado(cEnd)
         Return
     EndIf
     aP := U_XoPagamento(U_XoUtxosDe(oT["endereco"]), U_XoGastosMempool(), cEnd, oT["valor"], oT["endereco"])
@@ -694,13 +703,19 @@ Static Function Enfileira(cTipo, cTexto, cOrigem)
         jRet["erro"] := "charset"
         Return jRet
     EndIf
+    // Tx que nao cabe no candidato nunca seria minerada e ocuparia a mempool.
+    If cTipo == "tx" .And. Len(cTexto) > XO_MAX_CAND
+        Return Recusa("tamanho")
+    EndIf
     If Conta("fila") >= XO_MAX_FILA .Or. ;
             Val(cValToChar(TCSqlQuery("SELECT COALESCE(SUM(LENGTH(texto)), 0) AS N FROM fila")[1]["N"])) >= XO_MAX_FILA_BYTES
         jRet["ok"] := .F.
         jRet["erro"] := "ocupado"
         Return jRet
     EndIf
-    TCSqlExec("INSERT INTO fila (tipo, texto, origem) VALUES ('" + cTipo + "', '" + cTexto + "', '" + cOrigem + "')")
+    If TCSqlExec("INSERT INTO fila (tipo, texto, origem) VALUES ('" + cTipo + "', '" + cTexto + "', '" + cOrigem + "')") < 0
+        Return Recusa("ocupado")
+    EndIf
     jRet["ok"] := .T.
 Return jRet
 

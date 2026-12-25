@@ -36,7 +36,10 @@ ok "teto diario"
 
 R=$(pede "abc"); echo "$R" | grep -q '"erro":"endereco"' || falha "endereco invalido: $R"
 R=$(pede "$(printf 'G%.0s' $(seq 64))"); echo "$R" | grep -q '"erro":"endereco"' || falha "endereco fora do hex: $R"
-ok "endereco invalido recusado"
+for Q in 584f544b01030000000000000001$(printf 'ab%.0s' $(seq 18)) 584f544b010100000000000186a00250524553554e544f000000000000000000; do
+    R=$(pede "$Q"); echo "$R" | grep -q '"erro":"endereco"' || falha "torneira assinaria um comando de token: $R"
+done
+ok "endereco invalido ou comando de token recusado"
 
 cfg 2 false "$CT"
 sobe_no 2

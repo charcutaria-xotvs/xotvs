@@ -162,7 +162,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `peers`, `mempool`, `fila` |
 | `GET /blocos?desde=N` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula |
 | `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
-| `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens) |
+| `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens ou falha ao gravar; `tamanho` para tx acima de 1 MB, política do nó) |
 | `GET /peers`, `POST /peers` | lista; `{"peer": endereço}` entra na fila e é conferido antes de ser guardado |
 | `GET /utxos/{endereco}` | `txid:indice:valor:altura` (altura do bloco que criou a saída), separados por vírgula |
 | `GET /torneira` | `ativa`; se ativa, `valor`, `por_dia`, `hoje`, `saldo` e `endereco` da torneira |
