@@ -167,6 +167,8 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `GET /utxos/{endereco}` | `txid:indice:valor:altura` (altura do bloco que criou a saída), separados por vírgula |
 | `GET /torneira` | `ativa`; se ativa, `valor`, `por_dia`, `hoje`, `saldo` e `endereco` da torneira |
 | `POST /torneira` | `{"endereco": hex}`: paga `valor` no próximo bloco; recusa com `sem_torneira`, `endereco`, `limite` (endereço ou conexão já pediu hoje, dia UTC, ou excesso de escritas) ou `esgotada` (`por_dia` atingido) |
+| `GET /tokens/{id}` | token: `simbolo`, `casas`, `emitido`, `queimado`, `emissor`, `altura`, `txid`, `indexado`; erro `token`. Fora do consenso, ver `TOKENS.md`; nó sem `"tokens": true` responde `sem_tokens` |
+| `GET /tokens/saldo/{endereco}` | `tokens` (`id:simbolo:casas:quantidade`, separados por vírgula) e `indexado` (altura já lida); erros `endereco` e `sem_tokens` |
 | `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
 | `GET /` | explorador |
 

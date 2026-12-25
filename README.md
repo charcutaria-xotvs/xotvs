@@ -72,6 +72,8 @@ usam `curl` e `python3`.
 |---|---|
 | `nucleo.prw` | formato texto, hash, prova de esforço, reajuste, emissão, assinatura, validação |
 | `cadeia.prw` | SQLite: blocos, cadeia ativa, UTXO, mempool, peers, reorganização |
+| `tokens_formato.prw` | formato dos comandos de token ([TOKENS.md](TOKENS.md)) |
+| `tokens.prw` | indexador de tokens, opcional e fora do consenso |
 | `xotvs.prw` | o nó: rotas REST + job que aplica a fila, propaga, mantém peers e minera |
 | `carteira.sh` | abre a carteira no navegador (servidor local `carteira_web.prw` + `carteira.html`) |
 | `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar |
@@ -181,13 +183,14 @@ TZ=UTC XOTVS_REDE=comunidade XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-
 | `endereco_minerador` | quem recebe as recompensas |
 | `minerar` | `true` ou `false` |
 | `ocultar_privados` | `true` para `/peers` não revelar endereços de rede interna |
+| `tokens` | `true` para o nó indexar tokens e responder em `/tokens/...` ([TOKENS.md](TOKENS.md)); desligado por padrão |
 
 Variáveis: `XOTVS_REDE` (`comunidade` para a rede de uso; sem ela o nó roda `teste`, a rede
 de ensaio já encerrada; ou `local` para laboratório com `XOTVS_BITS`, `XOTVS_JANELA`, `XOTVS_ALVO` e `XOTVS_CHECKPOINTS`) e
 `XOTVS_CICLO` (segundos entre manutenções, padrão 60).
 
 Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco`, `POST /tx`,
-`GET|POST /peers`, `GET /utxos/{endereco}`, `GET /supply[/circulante|/total|/maximo]`, `GET /`.
+`GET|POST /peers`, `GET /utxos/{endereco}`, `GET /tokens/{id}`, `GET /tokens/saldo/{endereco}`, `GET /supply[/circulante|/total|/maximo]`, `GET /`.
 
 ## Testes
 
@@ -197,6 +200,7 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
+sh testes/cenario_tokens.sh      # tokens: indexador e rotas, nó sem tokens
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)
 sh testes/cenario_script.sh      # instalador de um comando (soma SHA-256) e ramo macOS simulado

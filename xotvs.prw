@@ -2,9 +2,9 @@
 // charcutaria XOTVS - no da rede. Rotas REST so leem o banco ou enfileiram; um unico job
 // (U_XoJob) aplica a fila, propaga, mantem os peers, sincroniza e minera.
 // Uso: XOTVS_CONFIG=no.json advplc run xotvs.prw --db-path no.db
-#include "cadeia.prw"
+#include "tokens.prw"
 
-#define XO_VERSAO    "2.0.1"
+#define XO_VERSAO    "2.1.0"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
@@ -24,6 +24,9 @@ User Function Xotvs()
     EndIf
     If !Empty(U_XoBancoInicia())
         UserException("XOTVS_REDE desconhecida ou banco criado para outra rede; use outro --db-path")
+    EndIf
+    If oCfg["tokens"] == .T.
+        U_XoTokInicia()
     EndIf
     cEu := oCfg["eu"]
     For nI := 1 To Len(oCfg["peers"])
@@ -218,6 +221,52 @@ User Function XoRPedeTorneira(oParam)
     jRet["valor"] := oT["valor"]
 Return jRet
 
+// Tokens (TOKENS.md): so com "tokens": true no config. "indexado" e a altura ja lida.
+@Get("/tokens/{id}")
+User Function XoRToken(oParam)
+    Local jRet := JsonObject():New()
+    Local aT := Nil
+    If !TokensLigados()
+        Return Recusa("sem_tokens")
+    EndIf
+    aT := U_XoTokInfo(oParam["ID"])
+    If aT == Nil
+        Return Recusa("token")
+    EndIf
+    jRet["ok"] := .T.
+    jRet["id"] := aT[1]
+    jRet["simbolo"] := aT[2]
+    jRet["casas"] := aT[3]
+    jRet["emitido"] := Num(aT[4])
+    jRet["queimado"] := Num(aT[5])
+    jRet["emissor"] := aT[6]
+    jRet["altura"] := aT[7]
+    jRet["txid"] := aT[8]
+    jRet["indexado"] := U_XoTokAltura()
+Return jRet
+
+@Get("/tokens/saldo/{endereco}")
+User Function XoRTokenSaldo(oParam)
+    Local jRet := JsonObject():New()
+    Local cEnd := oParam["ENDERECO"]
+    Local aS := Nil
+    Local aT := {}
+    Local nI := Nil
+    If !TokensLigados()
+        Return Recusa("sem_tokens")
+    EndIf
+    If ValType(cEnd) != "C" .Or. !EhHex64(cEnd)
+        Return Recusa("endereco")
+    EndIf
+    aS := U_XoTokSaldosDe(cEnd)
+    For nI := 1 To Len(aS)
+        aAdd(aT, aS[nI][1] + ":" + aS[nI][2] + ":" + Num(aS[nI][3]) + ":" + Num(aS[nI][4]))
+    Next
+    jRet["ok"] := .T.
+    jRet["tokens"] := Junta(aT)
+    jRet["indexado"] := U_XoTokAltura()
+Return jRet
+
 // Emissao: todas as moedas emitidas circulam (nao ha reserva nem queima).
 @Get("/supply")
 User Function XoRSupply(oParam)
@@ -258,6 +307,7 @@ User Function XoJob(cCfg)
     Local cTexto := ""
     Local nUltima := Seconds()
     Local nCiclo := Val(GetEnv("XOTVS_CICLO"))
+    Local lTokens := oCfg["tokens"] == .T.
     If nCiclo <= 0
         nCiclo := XO_CICLO
     EndIf
@@ -266,6 +316,9 @@ User Function XoJob(cCfg)
     While .T.
         If !ProcessaFila(cEu) .And. !lMinerar
             Sleep(200)
+        EndIf
+        If lTokens
+            U_XoTokIndexa(50)
         EndIf
         // Seconds() volta a zero a meia-noite: a diferenca absoluta tambem dispara ai.
         If Abs(Seconds() - nUltima) >= nCiclo
@@ -566,6 +619,10 @@ Static Function Torneira()
     EndIf
     oT["endereco"] := U_XoEndereco(U_XoChavePub(oT["chave"]))
 Return oT
+
+Static Function TokensLigados()
+    Local oCfg := LeConfig(GetEnv("XOTVS_CONFIG"))
+Return oCfg != Nil .And. oCfg["tokens"] == .T.
 
 Static Function PedidosHoje()
 Return Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM torneira WHERE dia = '" + Left(U_XoAgoraUTC(), 8) + "'")[1]["N"]))

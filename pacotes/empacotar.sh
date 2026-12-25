@@ -21,7 +21,7 @@ T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 
 monta() {   # monta <pasta> <advplc> <nome-do-binario>
     mkdir -p "$1/bin" "$1/vendor"
-    (cd "$RAIZ" && cp nucleo.prw cadeia.prw xotvs.prw carteira.prw carteira_comum.prw carteira_web.prw \
+    (cd "$RAIZ" && cp nucleo.prw cadeia.prw tokens.prw tokens_formato.prw xotvs.prw carteira.prw carteira_comum.prw carteira_web.prw \
         carteira.html explorador.html qr.js LICENSE "$1/" && cp vendor/* "$1/vendor/")
     printf '%s\n' "$REDE" > "$1/REDE"
     printf '%s %s %s\n' "$VER" "$REDE" "$CARIMBO" > "$1/VERSAO"   # muda a cada pacote: o no instalado se atualiza
