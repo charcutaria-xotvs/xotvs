@@ -109,7 +109,7 @@ User Function XoWEnviar(oParam)
     If Empty(U_XoChavePub(GetEnv("XOTVS_CARTEIRA")))
         Return Erro("chave")
     EndIf
-    aR := U_XoCartEnvia(GetEnv("XOTVS_NO"), GetEnv("XOTVS_CARTEIRA"), oParam:DESTINO, oParam:VALOR)
+    aR := U_XoCartEnvia(GetEnv("XOTVS_NO"), GetEnv("XOTVS_CARTEIRA"), oParam["DESTINO"], oParam["VALOR"])
     If !Empty(aR[1])
         Return Erro(aR[1])
     EndIf

@@ -76,7 +76,7 @@ Return jRet
 @Get("/blocos")
 User Function XoRBlocos(oParam)
     Local jRet := JsonObject():New()
-    Local cDesde := oParam:DESDE
+    Local cDesde := oParam["DESDE"]
     Local nDesde := 0
     If ValType(cDesde) == "C" .And. U_XoCharsetOk(cDesde)
         nDesde := Val(cDesde)
@@ -87,7 +87,7 @@ Return jRet
 @Get("/bloco/{altura}")
 User Function XoRBlocoAltura(oParam)
     Local jRet := JsonObject():New()
-    Local cAlt := oParam:ALTURA
+    Local cAlt := oParam["ALTURA"]
     Local aB := Nil
     If ValType(cAlt) == "C" .And. U_XoCharsetOk(cAlt)
         aB := U_XoBlocoNaAltura(Val(cAlt))
@@ -106,14 +106,14 @@ User Function XoRBloco(oParam)
     If Limitado(IpPublico())
         Return Recusa("limite")
     EndIf
-Return Enfileira("bloco", oParam:BLOCO, oParam:ORIGEM)
+Return Enfileira("bloco", oParam["BLOCO"], oParam["ORIGEM"])
 
 @Post("/tx")
 User Function XoRTx(oParam)
     If Limitado(IpPublico())
         Return Recusa("limite")
     EndIf
-Return Enfileira("tx", oParam:TX, oParam:ORIGEM)
+Return Enfileira("tx", oParam["TX"], oParam["ORIGEM"])
 
 // Com "ocultar_privados": true no config, a lista nao revela enderecos de rede interna
 // (no publico com nos internos atras dele).
@@ -139,17 +139,17 @@ User Function XoRNovoPeer(oParam)
     If Limitado(IpPublico())
         Return Recusa("limite")
     EndIf
-    If !U_XoPeerOk(oParam:PEER) .Or. !U_XoAprende(Origem(oParam), oParam:PEER)
+    If !U_XoPeerOk(oParam["PEER"]) .Or. !U_XoAprende(Origem(oParam), oParam["PEER"])
         jRet["ok"] := .F.
         jRet["erro"] := "peer"
         Return jRet
     EndIf
-Return Enfileira("peer", oParam:PEER, "")
+Return Enfileira("peer", oParam["PEER"], "")
 
 @Get("/utxos/{endereco}")
 User Function XoRUtxos(oParam)
     Local jRet := JsonObject():New()
-    Local aU := U_XoUtxosDe(oParam:ENDERECO)
+    Local aU := U_XoUtxosDe(oParam["ENDERECO"])
     Local aT := {}
     Local nI := Nil
     For nI := 1 To Len(aU)
@@ -180,7 +180,7 @@ Return jRet
 User Function XoRPedeTorneira(oParam)
     Local jRet := JsonObject():New()
     Local oT := Torneira()
-    Local cEnd := oParam:ENDERECO
+    Local cEnd := oParam["ENDERECO"]
     Local cIp := IpPublico()
     Local cDia := Left(U_XoAgoraUTC(), 8)
     If oT == Nil
