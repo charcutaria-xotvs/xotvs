@@ -177,8 +177,13 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `POST /torneira` | `{"endereco": hex}`: paga `valor` no próximo bloco; recusa com `sem_torneira`, `endereco`, `limite` (endereço ou conexão já pediu hoje, dia UTC, ou excesso de escritas) ou `esgotada` (`por_dia` atingido) |
 | `GET /tokens/{id}` | token: `simbolo`, `casas`, `emitido`, `queimado`, `emissor`, `altura`, `txid`, `indexado`; erro `token`. Fora do consenso, ver `TOKENS.md`; nó sem `"tokens": true` responde `sem_tokens` |
 | `GET /tokens/saldo/{endereco}` | `tokens` (`id:simbolo:casas:quantidade`, separados por vírgula) e `indexado` (altura já lida); erros `endereco` e `sem_tokens` |
+| `GET /tx/{id}` | nó com `"indice": true`: `estado` (`confirmada` ou `pendente`), `altura`, `horario`, `confirmacoes`, `entradas` (`txid:indice:valor:endereco`), `saidas` (`valor:endereco`), até 500 de cada, com os totais em `n_entradas` e `n_saidas`, e `indexado`; erros `tx` e `sem_indice` |
+| `GET /historico/{endereco}?antes=altura:pos` | nó com `"indice": true`: `movimentos` (`altura:pos:horario:txid:recebido:gasto`), 50 por vez, do mais novo ao mais antigo; `proximo` é o `antes` da página seguinte, vazio no fim; erros `endereco` (ou `antes` inválido) e `sem_indice` |
 | `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
 | `GET /` | explorador |
+
+As respostas JSON dos `GET` levam `Access-Control-Allow-Origin: *`: são dados públicos, e qualquer
+site pode lê-los. Os `POST` não levam. O índice e os tokens são serviços do nó, fora do consenso.
 
 A cada minuto cada nó confere seus peers (esquece quem falha 30 vezes seguidas ou é de outra
 rede), anuncia o próprio endereço, aprende os peers dos peers (até 64) e baixa a cadeia do

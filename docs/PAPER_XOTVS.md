@@ -1,6 +1,6 @@
 # XOTVS, a criptomoeda da charcutaria OTVS: mineração, carteira e operação de um nó
 
-**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.1.1, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
+**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.2.0, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
 
 ## Resumo
 
@@ -214,8 +214,18 @@ precisa ter `"tokens": true`.
   pelo indexador. Trate como firme com 6 confirmações.
 - **A emissão é única**, sem reemissão, e cada comando prende para sempre 1 fatia.
 
-Só a carteira de terminal tem tokens; a do navegador ainda não. As regras completas estão em
-[`TOKENS.md`](../TOKENS.md).
+A carteira do navegador faz o mesmo na seção *Tokens*, desde a versão 2.2.0. As regras completas
+estão em [`TOKENS.md`](../TOKENS.md).
+
+### 4.1 Vários destinos e documentos
+
+Desde a versão 2.2.0 uma transação pode pagar até 100 destinos: na carteira do navegador, *Incluir
+outro destino*; no terminal, `XOTVS_ACAO=pagar XOTVS_PAGAMENTOS=<end>:<fatias>,<end>:<fatias>`. Se uma
+linha for inválida, nada é enviado.
+
+Também dá para registrar o SHA-256 de um arquivo e provar depois que ele já existia: seção
+*Documentos* da carteira, ou `XOTVS_ACAO=registrar XOTVS_HASH=<sha256>`. O explorador confere. O que
+isso prova, e o que não prova, está em [`DOCUMENTOS.md`](../DOCUMENTOS.md).
 
 ## 5. Como montar um nó
 
@@ -223,7 +233,7 @@ Só a carteira de terminal tem tokens; a do navegador ainda não. As regras comp
 
 - `advplc` do **X-Polio 6.7.0 ou mais novo** no `PATH` (os instaladores já o trazem).
 - Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `tokens.prw`, `tokens_formato.prw`,
-  `xotvs.prw`, `carteira.prw`, `carteira_comum.prw` e `explorador.html`.
+  `indice.prw`, `xotvs.prw`, `carteira.prw`, `carteira_comum.prw` e `explorador.html`.
 - Linux com systemd para rodar como serviço (de sistema ou de usuário).
 - Uma porta TCP livre. Endereço público é opcional (ver 5.2).
 
@@ -250,6 +260,7 @@ Parta do `no.exemplo.json`:
 | `minerar` | `true` para procurar blocos |
 | `ocultar_privados` | `true` para `GET /peers` não revelar endereços de rede interna |
 | `tokens` | `true` para o nó indexar tokens e responder em `/tokens/...` (seção 4); desligado por padrão |
+| `indice` | `true` para o nó responder em `/tx/{id}` e `/historico/{endereco}`; desligado por padrão, aumenta o banco em cerca de 70% |
 | `torneira` | opcional: `{"chave": nome, "valor": fatias, "por_dia": n}` liga a torneira, que paga com a chave `nome` deste nó; a senha dela vai no ambiente do serviço (`<NOME>_PQ_PASS`), e convém apontar `endereco_minerador` para o endereço da torneira |
 
 **Nó sem endereço público** (`"eu": ""`), o caso de quem está atrás de NAT doméstico: não se
@@ -310,7 +321,7 @@ Consulte `GET /status` no seu nó e no nó público. Estão na mesma cadeia quan
 curl -s http://127.0.0.1:18801/status
 curl -s https://xotvs.itmix.com.br/status
 # {"altura":14687,"bits":25,"esforco":...,"fila":0,"hash":"0000004...","mempool":0,
-#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.1.1"}
+#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.2.0"}
 ```
 
 `fila` é o que chegou e ainda não foi aplicado; deve voltar a zero em segundos.
@@ -333,6 +344,7 @@ curl -s https://xotvs.itmix.com.br/status
 |---|---|
 | serviço reinicia em laço, log com erro `rede` | base criada para outra rede; use outro `--db-path` |
 | serviço cai com "servidor REST nao subiu na porta" | porta ocupada por outro processo |
+| log com "indice desligado nesta execucao" | o índice derrubou o nó 3 vezes seguidas; o nó segue sem ele e tenta de novo na partida seguinte. Abra uma issue |
 | `altura` parada | nenhum peer alcançável; confira `peers` e a saída para a internet |
 | blocos minerados recusados com `futuro` | relógio adiantado; sincronize com NTP |
 | saldo menor que o esperado | bloco perdido numa reorganização, ou consulta num nó atrasado |
@@ -354,5 +366,6 @@ curl -s https://xotvs.itmix.com.br/status
 
 - [`PROTOCOLO.md`](../PROTOCOLO.md): formato texto, constantes, reajuste e regras de validação.
 - [`TOKENS.md`](../TOKENS.md): formato e regras dos tokens.
+- [`DOCUMENTOS.md`](../DOCUMENTOS.md): registro de documentos.
 - [`README.md`](../README.md): arquivos, testes e comandos rápidos.
 - [`docs/LANCAMENTO.md`](LANCAMENTO.md): regras do lançamento da rede comunidade.

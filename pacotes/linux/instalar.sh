@@ -59,7 +59,7 @@ if [ ! -f "$D/no.json" ]; then
     ocupada() { if command -v ss > /dev/null; then ss -ltn | grep -q "[:.]$1 "; else nc -z 127.0.0.1 "$1" 2> /dev/null; fi; }
     while ocupada "$PORTA"; do PORTA=$((PORTA + 1)); done
     PEERS=$(printf '%s' "${XOTVS_INST_PEERS:-https://xotvs.itmix.com.br}" | sed 's/[^,][^,]*/"&"/g')
-    printf '{"porta":%s,"eu":"","escutar":"127.0.0.1","peers":[%s],"endereco_minerador":"%s","minerar":true}\n' \
+    printf '{"porta":%s,"eu":"","escutar":"127.0.0.1","peers":[%s],"endereco_minerador":"%s","minerar":true,"tokens":true}\n' \
         "$PORTA" "$PEERS" "$END" > "$D/no.json"
 fi
 PORTA=$(sed 's/.*"porta":\([0-9]*\).*/\1/' "$D/no.json")

@@ -36,6 +36,10 @@
   #msg { min-height:1.5em; margin:12px 0 0; font-weight:600; }
   #msg.ok { color:var(--ok); }
   #msg.erro { color:var(--marca); }
+  .linha-pag { border-bottom:1px solid var(--linha); padding-bottom:12px; }
+  .token { border-top:1px solid var(--linha); padding:10px 0; }
+  .token b { font-variant-numeric:tabular-nums; }
+  ul.lista { margin:6px 0; padding-left:18px; }
   .nota { color:var(--suave); font-size:13px; margin:8px 0 0; }
   .qrbox { display:flex; gap:18px; flex-wrap:wrap; align-items:flex-start; margin-top:14px; }
   .qrbox > div { flex:1; min-width:220px; }
@@ -137,20 +141,71 @@
         <div><button type="button" class="leve" id="b-parar">Fechar câmera</button></div>
       </div>
       <form id="f-enviar">
-        <label for="destino">Endereço de destino</label>
-        <input id="destino" autocomplete="off" spellcheck="false" placeholder="64 caracteres de 0 a 9 e a a f">
-        <label for="valor">Valor em XOTVS</label>
-        <input id="valor" inputmode="decimal" autocomplete="off" placeholder="por exemplo 1,5">
-        <button id="b-enviar">Revisar envio</button>
+        <div id="linhas"></div>
+        <div class="linha">
+          <button id="b-enviar">Revisar envio</button>
+          <button type="button" class="leve" id="b-mais">Incluir outro destino</button>
+        </div>
       </form>
       <div id="revisao" hidden>
-        <p>Enviar <b id="r-valor"></b> para <span class="hex" id="r-destino"></span>?
-          Uma transferência não pode ser desfeita.</p>
+        <p>Enviar <b id="r-valor"></b> no total? Uma transferência não pode ser desfeita.</p>
+        <ul class="lista" id="r-lista"></ul>
         <div class="linha">
           <button id="b-confirmar">Confirmar envio</button>
           <button class="leve" id="b-voltar">Voltar</button>
         </div>
       </div>
+    </section>
+
+    <section>
+      <h2>Tokens</h2>
+      <p class="nota" id="k-aviso"></p>
+      <div id="k-lista"></div>
+      <form id="f-token" hidden>
+        <h2 id="k-titulo"></h2>
+        <p class="hex nota" id="k-id"></p>
+        <div id="k-so-emitir">
+          <label for="k-simbolo">Símbolo (3 a 12 letras ou números)</label>
+          <input id="k-simbolo" autocomplete="off" maxlength="12" placeholder="por exemplo PRESUNTO">
+          <label for="k-casas">Casas decimais (0 a 8)</label>
+          <input id="k-casas" type="number" min="0" max="8" value="0">
+        </div>
+        <label for="k-qtd">Quantidade</label>
+        <input id="k-qtd" inputmode="decimal" autocomplete="off">
+        <div id="k-so-transferir">
+          <label for="k-destino">Endereço de destino</label>
+          <input id="k-destino" autocomplete="off" spellcheck="false" placeholder="64 caracteres de 0 a 9 e a a f">
+        </div>
+        <div id="k-so-queimar">
+          <label for="k-confere">Queimar destrói os tokens para sempre. Digite o símbolo para confirmar</label>
+          <input id="k-confere" autocomplete="off">
+        </div>
+        <p id="k-revisao" hidden></p>
+        <div class="linha">
+          <button id="k-ok">Revisar</button>
+          <button type="button" class="leve" id="k-cancela">Cancelar</button>
+        </div>
+      </form>
+      <button class="leve" id="b-emitir" hidden>Emitir um token</button>
+      <p class="nota">O símbolo não é único: qualquer pessoa pode emitir outro igual. Confira sempre o id.
+        A rede registra os comandos, mas quem calcula os saldos de tokens é o nó, fora do consenso.</p>
+    </section>
+
+    <section>
+      <h2>Documentos</h2>
+      <p>Registre na rede o código SHA-256 de um arquivo para provar, mais tarde, que ele já existia.
+        O arquivo não sai deste computador.</p>
+      <button type="button" class="leve" id="b-doc">Escolher arquivo</button>
+      <input type="file" id="arq-doc" hidden>
+      <div id="d-res" hidden>
+        <p class="nota" id="d-nome"></p>
+        <p class="hex" id="d-hash"></p>
+        <p id="d-estado"></p>
+        <button id="b-registrar" hidden>Registrar por 1 fatia</button>
+      </div>
+      <p class="nota">O registro prova que o arquivo existia, não quem é o autor. A data é a do bloco,
+        informada por quem o minerou. A fatia fica presa para sempre. Guarde o arquivo original:
+        qualquer alteração muda o código.</p>
     </section>
 
     <section id="s-torneira" hidden>
@@ -190,6 +245,14 @@ const erros = {
   limite: "Já houve um pedido à torneira deste endereço hoje.",
   esgotada: "A torneira atingiu o limite de hoje.",
   sem_torneira: "Este nó não tem torneira.",
+  pagamentos_invalidos: "Lista de destinos inválida: use de 1 a 100.",
+  documento_invalido: "Este código não pode ser registrado.",
+  tamanho: "A transferência junta pagamentos demais. Envie um valor menor por vez.",
+  sem_tokens: "Este nó não acompanha tokens. No arquivo no.json do seu nó, acrescente \"tokens\": true e religue o nó, ou abra a carteira por um nó que acompanhe.",
+  simbolo_invalido: "Símbolo ou quantidade inválidos. O símbolo tem de 3 a 12 letras maiúsculas ou números e não pode ser XOTVS.",
+  token_invalido: "Token ou quantidade inválidos.",
+  quantidade_invalida: "Quantidade inválida.",
+  saldo_token_insuficiente: "Você não tem essa quantidade do token.",
   ocupado: "Nó ocupado. Tente de novo em instantes.",
   duplo: "Uma saída usada ainda está numa transferência pendente. Espere o próximo bloco.",
   utxo: "Uma saída usada ainda está numa transferência pendente. Espere o próximo bloco."
@@ -253,17 +316,57 @@ $("b-copiar").onclick = async () => {
   catch (e) { aviso("Não deu para copiar: selecione o endereço e copie à mão."); }
 };
 
+function el(tag, texto, classe) {
+  const e = document.createElement(tag);
+  if (texto !== undefined) e.textContent = texto;
+  if (classe) e.className = classe;
+  return e;
+}
+const MAX_DESTINOS = 100;
+function campo(rotulo, attrs) {
+  const l = el("label", rotulo), i = el("input");
+  i.autocomplete = "off"; i.spellcheck = false; Object.assign(i, attrs);
+  l.append(i);
+  return [l, i];
+}
+function novaLinha() {
+  const d = el("div", undefined, "linha-pag");
+  const [l1, i1] = campo("Endereço de destino", { placeholder: "64 caracteres de 0 a 9 e a a f" });
+  const [l2, i2] = campo("Valor em XOTVS", { placeholder: "por exemplo 1,5", inputMode: "decimal" });
+  i1.dataset.c = "destino"; i2.dataset.c = "valor";
+  d.append(l1, l2);
+  if ($("linhas").children.length) {
+    const b = el("button", "Tirar este destino", "leve");
+    b.type = "button"; b.onclick = () => { d.remove(); $("b-mais").disabled = false; };
+    d.append(b);
+  }
+  $("linhas").append(d);
+  $("b-mais").disabled = $("linhas").children.length >= MAX_DESTINOS;
+  return d;
+}
+const de = (linha, c) => linha.querySelector(`[data-c=${c}]`);
+function limpaLinhas() { $("linhas").replaceChildren(); novaLinha(); }
+$("b-mais").onclick = () => de(novaLinha(), "destino").focus();
+limpaLinhas();
+
 let pendente = null;
 $("f-enviar").onsubmit = ev => {
   ev.preventDefault();
-  const destino = $("destino").value.trim().toLowerCase();
-  const valor = paraFatias($("valor").value);
-  if (!/^[0-9a-f]{64}$/.test(destino)) { aviso(erros.destino_invalido); return; }
-  if (!valor) { aviso("Valor inválido: use até 8 casas decimais, por exemplo 1,5."); return; }
-  if (destino === estado.endereco) { aviso("Esse é o endereço desta própria carteira."); return; }
-  pendente = { destino, valor };
-  $("r-valor").textContent = emXotvs(valor);
-  $("r-destino").textContent = destino;
+  const itens = [];
+  let total = 0n;
+  for (const [n, linha] of [...$("linhas").children].entries()) {
+    const onde = $("linhas").children.length > 1 ? "Destino " + (n + 1) + ": " : "";
+    const destino = de(linha, "destino").value.trim().toLowerCase();
+    const valor = paraFatias(de(linha, "valor").value);
+    if (!/^[0-9a-f]{64}$/.test(destino)) { aviso(onde + erros.destino_invalido); return; }
+    if (!valor) { aviso(onde + "Valor inválido: use até 8 casas decimais, por exemplo 1,5."); return; }
+    if (destino === estado.endereco) { aviso(onde + "Esse é o endereço desta própria carteira."); return; }
+    itens.push({ destino, valor });
+    total += BigInt(valor);
+  }
+  pendente = { pagamentos: itens.map(i => i.destino + ":" + i.valor).join(",") };
+  $("r-valor").textContent = emXotvs(total);
+  $("r-lista").replaceChildren(...itens.map(i => el("li", emXotvs(i.valor) + " → " + i.destino, "hex")));
   $("f-enviar").hidden = true;
   $("revisao").hidden = false;
   aviso("", true);
@@ -272,12 +375,12 @@ $("b-voltar").onclick = () => { $("revisao").hidden = true; $("f-enviar").hidden
 $("b-confirmar").onclick = async () => {
   $("b-confirmar").disabled = true;
   aviso("Assinando e enviando…", true);
-  const r = await api("POST", "/api/enviar", pendente);
+  const r = await api("POST", "/api/pagar", pendente);
   $("b-confirmar").disabled = false;
   $("revisao").hidden = true; $("f-enviar").hidden = false;
   if (r.ok) {
     aviso("Enviado. Transação " + r.txid.slice(0, 16) + "… entra no próximo bloco.", true);
-    $("destino").value = ""; $("valor").value = "";
+    limpaLinhas();
     atualiza();
   } else aviso(erros[r.erro] || "Erro: " + r.erro);
 };
@@ -315,8 +418,12 @@ function aplicaQr(texto) {
   const r = XotvsQr.leQr(texto);
   if (!r) { aviso("Esse QR não é um endereço da XOTVS."); return false; }
   $("revisao").hidden = true; $("f-enviar").hidden = false;
-  $("destino").value = r.destino;
-  $("valor").value = r.valor ? fatiasParaTexto(r.valor) : "";
+  // Preenche a ultima linha vazia; se todas tem destino, abre outra.
+  let linha = [...$("linhas").children].find(l => !de(l, "destino").value.trim());
+  if (!linha && $("linhas").children.length >= MAX_DESTINOS) { aviso(erros.pagamentos_invalidos); return true; }
+  if (!linha) linha = novaLinha();
+  de(linha, "destino").value = r.destino;
+  de(linha, "valor").value = r.valor ? fatiasParaTexto(r.valor) : "";
   aviso(r.valor ? "QR lido. Confira destino e valor e clique em Revisar envio."
                 : "QR lido. Preencha o valor e clique em Revisar envio.", true);
   return true;
@@ -365,8 +472,137 @@ $("arq-qr").onchange = async ev => {
   } catch (e) { aviso("Não consegui abrir essa imagem."); }
 };
 
-atualiza();
-setInterval(atualiza, 15000);
+// ---- tokens
+// "12,5" com 2 casas -> "1250"; null se invalido, zero ou acima de 15 digitos
+function paraUnidades(txt, casas) {
+  const m = txt.trim().replace(/\./g, ",").match(/^(\d+)(?:,(\d+))?$/);
+  if (!m || (m[2] || "").length > casas) return null;
+  const q = (m[1] + (m[2] || "").padEnd(casas, "0")).replace(/^0+/, "");
+  return q === "" || q.length > 15 ? null : q;
+}
+function emUnidades(q, casas) {
+  const s = String(q).padStart(casas + 1, "0");
+  const i = BigInt(casas ? s.slice(0, -casas) : s).toLocaleString("pt-BR");
+  return casas ? i + "," + s.slice(-casas) : i;
+}
+let operacao = null, comando = null;
+async function tokens() {
+  let r;
+  try { r = await api("GET", "/api/tokens"); } catch (e) { return; }
+  $("b-emitir").hidden = !r.ok || operacao !== null;
+  $("k-aviso").textContent = r.ok ? (r.tokens.length ? "" : "Esta carteira não tem tokens.") : (erros[r.erro] || "Erro: " + r.erro);
+  $("k-lista").replaceChildren(...(r.ok ? r.tokens : []).map(t => {
+    const d = el("div", undefined, "token");
+    d.append(el("b", emUnidades(t.quantidade, t.casas) + " " + t.simbolo), el("div", "id " + t.id, "hex nota"));
+    const l = el("div", undefined, "linha");
+    for (const [op, nome] of [["transferir", "Transferir"], ["queimar", "Queimar"]]) {
+      const b = el("button", nome, "leve"); b.onclick = () => abreToken(op, t); l.append(b);
+    }
+    d.append(l);
+    return d;
+  }));
+}
+function abreToken(op, t) {
+  operacao = { op, t }; comando = null;
+  $("k-titulo").textContent = { emitir: "Emitir um token", transferir: "Transferir ", queimar: "Queimar " }[op] + (t ? t.simbolo : "");
+  $("k-id").textContent = t ? "id " + t.id : "";
+  for (const o of ["emitir", "transferir", "queimar"]) $("k-so-" + o).hidden = o !== op;
+  for (const c of ["k-simbolo", "k-qtd", "k-destino", "k-confere"]) $(c).value = "";
+  $("k-casas").value = "0";
+  $("k-revisao").hidden = true; $("k-ok").textContent = "Revisar";
+  $("f-token").hidden = false; $("b-emitir").hidden = true;
+  $(op === "emitir" ? "k-simbolo" : "k-qtd").focus();
+}
+function fechaToken() { operacao = comando = null; $("f-token").hidden = true; tokens(); }
+$("b-emitir").onclick = () => abreToken("emitir");
+$("k-cancela").onclick = fechaToken;
+// Mudar qualquer campo depois da revisao exige revisar de novo.
+$("f-token").oninput = () => { comando = null; $("k-revisao").hidden = true; $("k-ok").textContent = "Revisar"; };
+$("f-token").onsubmit = async ev => {
+  ev.preventDefault();
+  if (!operacao) return;
+  const { op, t } = operacao;
+  if (!comando) {
+    const casas = t ? t.casas : Number($("k-casas").value);
+    if (!Number.isInteger(casas) || casas < 0 || casas > 8) { aviso("Casas decimais: de 0 a 8."); return; }
+    const quantidade = paraUnidades($("k-qtd").value, casas);
+    if (!quantidade) { aviso("Quantidade inválida: este token aceita " + casas + " casa(s) decimal(is), até 15 dígitos no total."); return; }
+    const c = { op, quantidade };
+    let texto = emUnidades(quantidade, casas) + " ";
+    if (op === "emitir") {
+      c.simbolo = $("k-simbolo").value.trim().toUpperCase(); c.casas = String(casas);
+      if (!/^[A-Z0-9]{3,12}$/.test(c.simbolo) || c.simbolo === "XOTVS") { aviso(erros.simbolo_invalido); return; }
+      texto = "Emitir " + texto + c.simbolo + "? A quantidade é definitiva: não há como emitir mais depois.";
+    } else if (op === "transferir") {
+      c.id = t.id; c.destino = $("k-destino").value.trim().toLowerCase();
+      if (!/^[0-9a-f]{64}$/.test(c.destino)) { aviso(erros.destino_invalido); return; }
+      texto = "Transferir " + texto + t.simbolo + " para " + c.destino + "? Não pode ser desfeito.";
+    } else {
+      c.id = t.id;
+      if ($("k-confere").value.trim().toUpperCase() !== t.simbolo) { aviso("Digite " + t.simbolo + " para confirmar a queima."); return; }
+      texto = "Destruir " + texto + t.simbolo + "? Não pode ser desfeito.";
+    }
+    comando = c;
+    $("k-revisao").textContent = texto; $("k-revisao").hidden = false; $("k-ok").textContent = "Confirmar";
+    aviso("", true);
+    return;
+  }
+  $("k-ok").disabled = true;
+  aviso("Assinando e enviando…", true);
+  let r;
+  try { r = await api("POST", "/api/token", comando); } catch (e) { r = { erro: "no_indisponivel" }; }
+  $("k-ok").disabled = false;
+  if (r.ok) { aviso("Enviado. O saldo do token muda quando a transação " + r.txid.slice(0, 16) + "… entrar num bloco.", true); fechaToken(); }
+  else aviso(erros[r.erro] || "Erro: " + r.erro);
+};
+
+// ---- documentos: o SHA-256 e calculado aqui; so ele vai para o no
+let documento = "";
+const dataDe = ts => `${ts.slice(6, 8)}/${ts.slice(4, 6)}/${ts.slice(0, 4)} ${ts.slice(8, 10)}:${ts.slice(10, 12)} UTC`;
+$("b-doc").onclick = () => $("arq-doc").click();
+$("arq-doc").onchange = async ev => {
+  const arq = ev.target.files[0];
+  ev.target.value = "";
+  if (!arq) return;
+  $("d-res").hidden = true; $("b-registrar").hidden = true; documento = "";
+  aviso("Calculando o código do arquivo…", true);
+  let h;
+  try {
+    h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await arq.arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("");
+  } catch (e) { aviso("Não consegui ler esse arquivo (muito grande ou sem permissão)."); return; }
+  $("d-nome").textContent = arq.name; $("d-hash").textContent = h; $("d-estado").textContent = "";
+  $("d-res").hidden = false;
+  let r;
+  try { r = await api("GET", "/api/documento?hash=" + h); } catch (e) { r = { erro: "no_indisponivel" }; }
+  if (!r.ok) { aviso(erros[r.erro] || "Erro: " + r.erro); return; }
+  aviso("", true);
+  if (r.registrado) {
+    $("d-estado").textContent = `Já registrado no bloco ${r.altura}, em ${dataDe(r.horario)}, com ${r.confirmacoes} confirmação(ões)` +
+      (r.confirmacoes < 6 ? " (espere 6 para contar com ele)" : "") + `. Transação ${r.txid}.`;
+  } else {
+    $("d-estado").textContent = "Este arquivo ainda não está registrado.";
+    documento = h; $("b-registrar").hidden = false;
+  }
+};
+$("b-registrar").onclick = async () => {
+  if (!documento) return;
+  $("b-registrar").disabled = true;
+  aviso("Assinando e enviando…", true);
+  let r;
+  try { r = await api("POST", "/api/documento", { hash: documento }); } catch (e) { r = { erro: "no_indisponivel" }; }
+  $("b-registrar").disabled = false;
+  if (!r.ok) { aviso(erros[r.erro] || "Erro: " + r.erro); return; }
+  documento = ""; $("b-registrar").hidden = true;
+  $("d-estado").textContent = "Registro enviado na transação " + r.txid + ". Escolha o arquivo de novo depois do próximo bloco para conferir.";
+  aviso("Registro enviado.", true);
+};
+
+async function ciclo() {
+  await atualiza();
+  if (estado && estado.ok && estado.endereco && !operacao) await tokens();
+}
+ciclo();
+setInterval(ciclo, 15000);
 </script>
 </body>
 </html>

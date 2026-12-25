@@ -4,6 +4,8 @@
 #include "nucleo.prw"
 #include "tokens_formato.prw"
 
+#define XO_MAX_DESTINOS 100
+
 // { {txid, indice, valor, altura}, ... } de cEnd segundo o no, ou Nil se o no nao respondeu.
 User Function XoCartUtxos(cNo, cEnd)
     Local oJ := JsonObject():New()
@@ -73,6 +75,78 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     EndIf
 Return U_XoCartManda(cNo, cNome, { { Val(cValor), cDestino } })
 
+// Paga varios destinos numa transacao so. cPagamentos: "endereco:fatias,endereco:fatias" (ate
+// XO_MAX_DESTINOS). Uma linha invalida recusa tudo. Mesmo retorno de XoCartEnvia.
+User Function XoCartPaga(cNo, cNome, cPagamentos)
+    Local aFixas := {}
+    Local aL := Nil
+    Local aP := Nil
+    Local nTotal := 0
+    Local nI := Nil
+    If ValType(cPagamentos) != "C" .Or. Empty(cPagamentos) .Or. Len(cPagamentos) > XO_MAX_DESTINOS * 81
+        Return { "pagamentos_invalidos", "" }
+    EndIf
+    aL := StrTokArr2(cPagamentos, ",", .T.)
+    If Len(aL) > XO_MAX_DESTINOS
+        Return { "pagamentos_invalidos", "" }
+    EndIf
+    For nI := 1 To Len(aL)
+        aP := StrTokArr2(aL[nI], ":", .T.)
+        If Len(aP) != 2
+            Return { "pagamentos_invalidos", "" }
+        EndIf
+        If !DestinoOk(aP[1])
+            Return { "destino_invalido", "" }
+        EndIf
+        If !EhNum(aP[2]) .Or. Len(aP[2]) > 15 .Or. Val(aP[2]) <= 0
+            Return { "valor_invalido", "" }
+        EndIf
+        nTotal += Val(aP[2])
+        aAdd(aFixas, { Val(aP[2]), aP[1] })
+    Next
+    If nTotal > 999999999999999
+        Return { "valor_invalido", "" }
+    EndIf
+Return U_XoCartManda(cNo, cNome, aFixas)
+
+// Registro de documento (DOCUMENTOS.md): o mais antigo pagamento a cHash, o SHA-256 do arquivo.
+// { "", { cTxid, nAltura, cTimestamp, nConfirmacoes } }, { "", Nil } sem registro, ou { erro, Nil }.
+User Function XoCartDocumento(cNo, cHash)
+    Local aU := Nil
+    Local oSt := Nil
+    Local oJ := JsonObject():New()
+    Local aB := Nil
+    Local nMin := 1
+    Local nI := Nil
+    If !DestinoOk(cHash)
+        Return { "documento_invalido", Nil }
+    EndIf
+    aU := U_XoCartUtxos(cNo, cHash)
+    oSt := U_XoCartStatus(cNo)
+    If aU == Nil .Or. oSt == Nil
+        Return { "no_indisponivel", Nil }
+    EndIf
+    If Len(aU) == 0
+        Return { "", Nil }
+    EndIf
+    For nI := 2 To Len(aU)
+        If aU[nI][4] < aU[nMin][4]
+            nMin := nI
+        EndIf
+    Next
+    If FWHttpGet(U_XoUrl(cNo) + "/bloco/" + Num(aU[nMin][4])) != 200
+        Return { "no_indisponivel", Nil }
+    EndIf
+    oJ:FromJson(FWHttpBody())
+    If ValType(oJ["bloco"]) != "C"
+        Return { "no_indisponivel", Nil }
+    EndIf
+    aB := StrTokArr2(Left(oJ["bloco"], 400), "|", .T.)
+    If Len(aB) < 3 .Or. Len(aB[3]) != 14 .Or. !EhNum(aB[3])
+        Return { "no_indisponivel", Nil }
+    EndIf
+Return { "", { aU[nMin][1], aU[nMin][4], aB[3], oSt["altura"] - aU[nMin][4] + 1 } }
+
 // As saidas da maior para a menor. Cada entrada custa ~7 KB na tx: juntar centenas de saidas de
 // 1 fatia (vem uma em cada token recebido) passaria do limite de tamanho.
 User Function XoCartMaiores(aU)
@@ -91,6 +165,9 @@ User Function XoCartManda(cNo, cNome, aFixas)
     Local cRede := ""
     Local nTotal := 0
     Local nI := Nil
+    If Empty(U_XoChavePub(cNome))
+        Return { "chave", "" }
+    EndIf
     // A carteira nao tem XOTVS_REDE: assina para a rede do no (o id da tx depende dela).
     oSt := U_XoCartStatus(cNo)
     If oSt == Nil .Or. ValType(oSt["rede"]) != "C" .Or. Empty(oSt["rede"])

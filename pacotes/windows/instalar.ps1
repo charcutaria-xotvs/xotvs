@@ -20,7 +20,7 @@ try {
     $End = $Matches[1]
     if (-not (Test-Path no.json)) {
         $p = 18810; while (-not (PortaLivre $p)) { $p++ }
-        $j = '{"porta":' + $p + ',"eu":"","escutar":"127.0.0.1","peers":["https://xotvs.itmix.com.br"],"endereco_minerador":"' + $End + '","minerar":true}'
+        $j = '{"porta":' + $p + ',"eu":"","escutar":"127.0.0.1","peers":["https://xotvs.itmix.com.br"],"endereco_minerador":"' + $End + '","minerar":true,"tokens":true}'
         [IO.File]::WriteAllText((Join-Path $D 'no.json'), $j)
     }
     Write-Host ''

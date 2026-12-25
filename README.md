@@ -31,14 +31,17 @@ dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
 **Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
 980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
-(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.1.1, com
-[tokens](#tokens) fora do consenso e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). Software novo e sem
+(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.2.0, com
+[tokens](#tokens), [registro de documentos](DOCUMENTOS.md), consulta de transações e histórico, tudo
+fora do consenso, e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). Atualizar não
+é obrigatório: a 2.1.1 segue na mesma rede. Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
 - Explorador e nó público: <https://xotvs.itmix.com.br>
 - Protocolo: [`PROTOCOLO.md`](PROTOCOLO.md)
 - Tokens: [`TOKENS.md`](TOKENS.md)
+- Registro de documentos: [`DOCUMENTOS.md`](DOCUMENTOS.md)
 - Guia de mineração, carteira e nó: [`docs/PAPER_XOTVS.md`](docs/PAPER_XOTVS.md) ([PDF](docs/PAPER_XOTVS.pdf))
 - Licença: [AGPL-3.0](LICENSE)
 
@@ -76,9 +79,10 @@ usam `curl` e `python3`.
 | `cadeia.prw` | SQLite: blocos, cadeia ativa, UTXO, mempool, peers, reorganização |
 | `tokens_formato.prw` | formato dos comandos de token ([TOKENS.md](TOKENS.md)) |
 | `tokens.prw` | indexador de tokens, opcional e fora do consenso |
+| `indice.prw` | índice de transações e histórico por endereço, opcional e fora do consenso |
 | `xotvs.prw` | o nó: rotas REST + job que aplica a fila, propaga, mantém peers e minera |
 | `carteira.sh` | abre a carteira no navegador (servidor local `carteira_web.prw` + `carteira.html`) |
-| `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar, tokens |
+| `carteira.prw` | carteira de terminal: gerar chave, endereço, saldo, enviar, vários destinos, documentos, tokens |
 | `carteira_comum.prw` | lógica comum às duas carteiras |
 | `qr.js` | texto dos QR codes da carteira (`xotvs:<endereço>[?valor=<fatias>]`) |
 | `vendor/` | bibliotecas de QR code de terceiros, servidas pela própria carteira ([origem e licenças](vendor/LEIA-ME.md)) |
@@ -97,8 +101,8 @@ sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/#<token 
 ```
 
 A página cria a chave (na primeira vez), mostra saldo total e confirmado, o endereço para
-receber (com QR code, que pode já pedir um valor), envia (com uma tela de revisão antes) e
-pede moedas à torneira do nó. Para enviar, dá para ler o QR de quem recebe pela câmera ou de
+receber (com QR code, que pode já pedir um valor), envia a um ou vários destinos (com uma tela
+de revisão antes), emite e move tokens, registra documentos e pede moedas à torneira do nó. Para enviar, dá para ler o QR de quem recebe pela câmera ou de
 uma imagem (foto, print): o destino e o valor são preenchidos e o envio ainda passa pela
 revisão. O QR contém só `xotvs:<endereço>` ou `xotvs:<endereço>?valor=<fatias>`
 (1 XOTVS = 100 000 000 fatias); a leitura aceita também o endereço puro. Ela só existe
@@ -119,6 +123,15 @@ XOTVS_ACAO=enviar XOTVS_CARTEIRA=alice XOTVS_NO=https://xotvs.itmix.com.br \
 `saldo` imprime `saldo=` (tudo) e `confirmado=` (só saídas com 6 ou mais confirmações, o
 que vale como pagamento firme). As chaves ficam em `~/.advpp/keys/<nome>.{private,public}.json`
 (a privada cifrada com a senha). Quem perde a chave ou a senha perde as moedas.
+
+Vários destinos numa transação só (até 100; se uma linha for inválida, nada é enviado):
+
+```sh
+XOTVS_ACAO=pagar XOTVS_PAGAMENTOS=<endereco>:<fatias>,<endereco>:<fatias> XOTVS_CARTEIRA=alice \
+  XOTVS_NO=https://xotvs.itmix.com.br advplc run carteira.prw
+```
+
+Registrar e conferir documentos: [DOCUMENTOS.md](DOCUMENTOS.md).
 
 ### Tokens
 
@@ -202,14 +215,17 @@ TZ=UTC XOTVS_REDE=comunidade XOTVS_CONFIG=meu-no.json advplc run xotvs.prw --db-
 | `endereco_minerador` | quem recebe as recompensas |
 | `minerar` | `true` ou `false` |
 | `ocultar_privados` | `true` para `/peers` não revelar endereços de rede interna |
-| `tokens` | `true` para o nó indexar tokens e responder em `/tokens/...` ([TOKENS.md](TOKENS.md)); desligado por padrão |
+| `tokens` | `true` para o nó indexar tokens e responder em `/tokens/...` ([TOKENS.md](TOKENS.md)); desligado por padrão, ligado nas instalações novas dos pacotes |
+| `indice` | `true` para o nó responder em `/tx/...` e `/historico/...`; desligado por padrão, aumenta o banco em cerca de 70% |
 
 Variáveis: `XOTVS_REDE` (`comunidade` para a rede de uso; sem ela o nó roda `teste`, a rede
 de ensaio já encerrada; ou `local` para laboratório com `XOTVS_BITS`, `XOTVS_JANELA`, `XOTVS_ALVO` e `XOTVS_CHECKPOINTS`) e
 `XOTVS_CICLO` (segundos entre manutenções, padrão 60).
 
 Rotas: `GET /status`, `GET /blocos?desde=N`, `GET /bloco/{altura}`, `POST /bloco`, `POST /tx`,
-`GET|POST /peers`, `GET /utxos/{endereco}`, `GET /tokens/{id}`, `GET /tokens/saldo/{endereco}`, `GET /supply[/circulante|/total|/maximo]`, `GET /`.
+`GET|POST /peers`, `GET /utxos/{endereco}`, `GET /tokens/{id}`, `GET /tokens/saldo/{endereco}`, `GET /tx/{id}`, `GET /historico/{endereco}`, `GET /supply[/circulante|/total|/maximo]`, `GET /`.
+
+As consultas (`GET` em JSON) podem ser lidas por páginas de outros sites; os envios (`POST`), não.
 
 ## Testes
 
@@ -221,6 +237,7 @@ sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, envia
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
 sh testes/cenario_tokens.sh      # tokens: rotas, emitir, transferir, queimar, nó sem tokens
+sh testes/cenario_servicos.sh    # /tx, /historico, vários destinos, documentos, leitura por outros sites
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)
 sh testes/cenario_script.sh      # instalador de um comando (soma SHA-256) e ramo macOS simulado

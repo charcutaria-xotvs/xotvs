@@ -103,7 +103,7 @@
     <div class="cartao"><small>Peers · mempool</small><b id="c-rede">…</b></div>
   </div>
   <form id="busca">
-    <input id="q" placeholder="Altura do bloco ou endereço (64 caracteres hex)" autocomplete="off">
+    <input id="q" placeholder="Altura do bloco, endereço ou transação (64 caracteres hex)" autocomplete="off">
     <button>Buscar</button>
   </form>
 </header>
@@ -119,6 +119,11 @@
     </form>
     <p id="t-res" role="status"></p>
   </section>
+  <h2>Conferir documento</h2>
+  <p class="sub">Escolha um arquivo para saber se o código SHA-256 dele está registrado nesta rede. O
+    arquivo não sai do seu computador. Para registrar, use a carteira.</p>
+  <p><input type="file" id="arq-doc" aria-label="Arquivo a conferir"></p>
+  <p id="d-res" class="hex" role="status"></p>
   <h2>Últimos blocos</h2>
   <table>
     <thead><tr><th>Altura</th><th>Horário (UTC)</th><th>Bits</th><th>Txs</th><th>Minerador</th></tr></thead>
@@ -129,6 +134,10 @@
     <dt>Emissão circulante</dt><dd><a href="/supply/circulante"><code>/supply/circulante</code></a></dd>
     <dt>Emissão total</dt><dd><a href="/supply/total"><code>/supply/total</code></a></dd>
     <dt>Emissão máxima</dt><dd><a href="/supply/maximo"><code>/supply/maximo</code></a></dd>
+    <dt>Emissão em JSON</dt><dd><a href="/supply"><code>/supply</code></a> (pode ser lida por outros sites)</dd>
+    <dt>Transação</dt><dd><code>/tx/&lt;id&gt;</code></dd>
+    <dt>Histórico</dt><dd><code>/historico/&lt;endereço&gt;?antes=&lt;proximo&gt;</code></dd>
+    <dt>Tokens</dt><dd><code>/tokens/&lt;id&gt;</code> e <code>/tokens/saldo/&lt;endereço&gt;</code></dd>
     <dt>Estado do nó</dt><dd><a href="/status"><code>/status</code></a></dd>
   </dl>
 </main>
@@ -230,12 +239,87 @@ async function mostraEndereco(end) {
             el("dt", "Confirmado (6 blocos)"), el("dd", fatiasEmXotvs(firme)),
             el("dt", "Saídas não gastas"), el("dd", itens.length));
   d.append(dl);
+  const tk = await json("/tokens/saldo/" + end).catch(() => ({}));
+  if (tk.ok && tk.tokens) {
+    d.append(el("h3", "Tokens (confira sempre o id)"));
+    const ul = el("ul", undefined, { className: "saidas" });
+    tk.tokens.split(",").forEach(t => {
+      const [id, simbolo, casas, q] = t.split(":");
+      ul.append(el("li", (+q / 10 ** +casas).toLocaleString("pt-BR", { minimumFractionDigits: +casas }) + " " + simbolo + " · id " + id, { className: "hex" }));
+    });
+    d.append(ul);
+  }
+  const caixa = el("div");
+  d.append(caixa);
+  await historico(end, "", caixa);
 }
+
+async function historico(end, antes, caixa) {
+  const r = await json("/historico/" + end + (antes ? "?antes=" + antes : ""));
+  if (!r.ok) return;   // no sem indice
+  if (!antes) caixa.append(el("h3", "Movimentos"));
+  const ul = el("ul", undefined, { className: "saidas" });
+  (r.movimentos ? r.movimentos.split(",") : []).forEach(m => {
+    const [alt, , ts, id, rec, gas] = m.split(":");
+    const liquido = +rec - +gas;
+    const li = el("li", `${horario(ts)} · bloco ${alt} · ${liquido > 0 ? "+" : ""}${fatiasEmXotvs(liquido)} · `);
+    const b = el("a", curto(id), { href: "#", className: "hex" });
+    b.onclick = ev => { ev.preventDefault(); mostraTx(id); };
+    li.append(b); ul.append(li);
+  });
+  caixa.append(ul);
+  if (r.proximo) {
+    const mais = el("button", "Mais antigos");
+    mais.onclick = () => { mais.remove(); historico(end, r.proximo, caixa); };
+    caixa.append(mais);
+  }
+}
+
+// Mostra a tx cId; false se o no nao a conhece (ou nao tem indice).
+async function mostraTx(id) {
+  const r = await json("/tx/" + id);
+  if (!r.ok) return false;
+  $("t-detalhe").textContent = "Transação";
+  const d = $("detalhe");
+  d.replaceChildren();
+  const dl = el("dl");
+  const linhas = [["Id", id], ["Estado", r.estado === "pendente" ? "pendente (ainda fora de um bloco)" : r.confirmacoes + " confirmação(ões)"]];
+  if (r.estado === "confirmada") linhas.push(["Bloco", r.altura], ["Horário (UTC)", horario(r.horario)]);
+  linhas.forEach(([k, v]) => dl.append(el("dt", k), el("dd", v, { className: "hex" })));
+  d.append(dl);
+  const lista = (titulo, txt, total, v, e) => {
+    const itens = txt ? txt.split(",").map(x => x.split(":")) : [];
+    d.append(el("h3", titulo + " · " + total + (total > itens.length ? " (mostrando " + itens.length + ")" : "")));
+    const ul = el("ul", undefined, { className: "saidas" });
+    itens.forEach(p => ul.append(el("li", fatiasEmXotvs(+p[v]) + " · " + p[e], { className: "hex" })));
+    if (!itens.length) ul.append(el("li", "Moeda nova: recompensa do bloco."));
+    d.append(ul);
+  };
+  lista("Entradas", r.entradas, r.n_entradas, 2, 3);
+  lista("Saídas", r.saidas, r.n_saidas, 0, 1);
+  return true;
+}
+
+$("arq-doc").onchange = async ev => {
+  const arq = ev.target.files[0], res = $("d-res");
+  if (!arq) return;
+  if (!window.crypto || !crypto.subtle) { res.textContent = "Este navegador só calcula o código em página HTTPS ou em 127.0.0.1."; return; }
+  res.textContent = "Calculando…";
+  try {
+    const h = [...new Uint8Array(await crypto.subtle.digest("SHA-256", await arq.arrayBuffer()))].map(b => b.toString(16).padStart(2, "0")).join("");
+    const r = await json("/utxos/" + h);
+    const us = (r.utxos ? r.utxos.split(",") : []).map(u => u.split(":")).sort((a, b) => a[3] - b[3]);
+    if (!us.length) { res.textContent = h + " · não registrado nesta rede."; return; }
+    const alt = +us[0][3], b = leBloco((await json("/bloco/" + alt)).bloco), topo = (await json("/status")).altura;
+    res.textContent = `${h} · registrado no bloco ${alt}, em ${horario(b.ts)} UTC, com ${topo - alt + 1} confirmação(ões). ` +
+      `Prova que o arquivo existia, não quem é o autor.`;
+  } catch (e) { res.textContent = "Não consegui conferir agora: arquivo ilegível ou nó indisponível."; }
+};
 
 $("busca").onsubmit = ev => {
   ev.preventDefault();
   const q = $("q").value.trim().toLowerCase();
-  if (/^[0-9a-f]{64}$/.test(q)) mostraEndereco(q);
+  if (/^[0-9a-f]{64}$/.test(q)) mostraTx(q).catch(() => false).then(achou => { if (!achou) mostraEndereco(q); });
   else if (/^\d{1,15}$/.test(q)) mostraBloco(+q);
 };
 

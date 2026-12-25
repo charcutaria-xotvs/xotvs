@@ -3,8 +3,9 @@
 // (U_XoJob) aplica a fila, propaga, mantem os peers, sincroniza e minera.
 // Uso: XOTVS_CONFIG=no.json advplc run xotvs.prw --db-path no.db
 #include "tokens.prw"
+#include "indice.prw"
 
-#define XO_VERSAO    "2.1.1"
+#define XO_VERSAO    "2.2.0"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
@@ -28,6 +29,14 @@ User Function Xotvs()
     EndIf
     If oCfg["tokens"] == .T.
         U_XoTokInicia()
+    EndIf
+    TCSqlExec("DELETE FROM config WHERE chave = 'indice'")
+    If oCfg["indice"] == .T.
+        If U_XoIdxInicia()
+            TCSqlExec("INSERT INTO config (chave, valor) VALUES ('indice', '1')")
+        Else
+            ConOut("indice desligado nesta execucao: derrubou o no " + cValToChar(XO_IDX_QUEDAS) + " vezes seguidas")
+        EndIf
     EndIf
     cEu := oCfg["eu"]
     For nI := 1 To Len(oCfg["peers"])
@@ -75,7 +84,7 @@ User Function XoRStatus(oParam)
     jRet["peers"] := Conta("peers")
     jRet["mempool"] := Conta("mempool")
     jRet["fila"] := Conta("fila")
-Return jRet
+Return Aberta(jRet)
 
 @Get("/blocos")
 User Function XoRBlocos(oParam)
@@ -86,7 +95,7 @@ User Function XoRBlocos(oParam)
         nDesde := Val(cDesde)
     EndIf
     jRet["blocos"] := Junta(U_XoBlocosDesde(nDesde, 50))
-Return jRet
+Return Aberta(jRet)
 
 @Get("/bloco/{altura}")
 User Function XoRBlocoAltura(oParam)
@@ -98,12 +107,12 @@ User Function XoRBlocoAltura(oParam)
     EndIf
     If aB == Nil
         jRet["erro"] := "altura"
-        Return jRet
+        Return Aberta(jRet)
     EndIf
     jRet["altura"] := aB[B_ALT]
     jRet["hash"] := U_XoBlocoHash(aB)
     jRet["bloco"] := U_XoBlocoTexto(aB)
-Return jRet
+Return Aberta(jRet)
 
 @Post("/bloco")
 User Function XoRBloco(oParam)
@@ -134,7 +143,7 @@ User Function XoRPeers(oParam)
         EndIf
     Next
     jRet["peers"] := Junta(aVer)
-Return jRet
+Return Aberta(jRet)
 
 // O peer anunciado entra na fila; o job confere se responde e e da mesma rede.
 @Post("/peers")
@@ -160,7 +169,7 @@ User Function XoRUtxos(oParam)
         aAdd(aT, aU[nI][1] + ":" + Num(aU[nI][2]) + ":" + Num(aU[nI][3]) + ":" + Num(aU[nI][4]))
     Next
     jRet["utxos"] := Junta(aT)
-Return jRet
+Return Aberta(jRet)
 
 // Torneira: com "torneira": {"chave", "valor", "por_dia"} no config, o no paga "valor"
 // fatias da chave "chave" (senha em <CHAVE>_PQ_PASS) a quem pedir: um pedido por endereco
@@ -178,7 +187,7 @@ User Function XoRTorneira(oParam)
         jRet["saldo"] := SomaUtxos(U_XoUtxosDe(oT["endereco"]))
         jRet["hoje"] := PedidosHoje()
     EndIf
-Return jRet
+Return Aberta(jRet)
 
 @Post("/torneira")
 User Function XoRPedeTorneira(oParam)
@@ -229,11 +238,11 @@ User Function XoRToken(oParam)
     Local jRet := JsonObject():New()
     Local aT := Nil
     If !TokensLigados()
-        Return Recusa("sem_tokens")
+        Return Aberta(Recusa("sem_tokens"))
     EndIf
     aT := U_XoTokInfo(oParam["ID"])
     If aT == Nil
-        Return Recusa("token")
+        Return Aberta(Recusa("token"))
     EndIf
     jRet["ok"] := .T.
     jRet["id"] := aT[1]
@@ -245,7 +254,7 @@ User Function XoRToken(oParam)
     jRet["altura"] := aT[7]
     jRet["txid"] := aT[8]
     jRet["indexado"] := U_XoTokAltura()
-Return jRet
+Return Aberta(jRet)
 
 @Get("/tokens/saldo/{endereco}")
 User Function XoRTokenSaldo(oParam)
@@ -255,10 +264,10 @@ User Function XoRTokenSaldo(oParam)
     Local aT := {}
     Local nI := Nil
     If !TokensLigados()
-        Return Recusa("sem_tokens")
+        Return Aberta(Recusa("sem_tokens"))
     EndIf
     If ValType(cEnd) != "C" .Or. !EhHex64(cEnd)
-        Return Recusa("endereco")
+        Return Aberta(Recusa("endereco"))
     EndIf
     aS := U_XoTokSaldosDe(cEnd)
     For nI := 1 To Len(aS)
@@ -267,7 +276,66 @@ User Function XoRTokenSaldo(oParam)
     jRet["ok"] := .T.
     jRet["tokens"] := Junta(aT)
     jRet["indexado"] := U_XoTokAltura()
-Return jRet
+Return Aberta(jRet)
+
+// Indice (indice.prw): so com "indice": true no config. "indexado" e a altura ja lida.
+@Get("/tx/{id}")
+User Function XoRConsultaTx(oParam)
+    Local jRet := JsonObject():New()
+    Local cId := oParam["ID"]
+    Local aI := Nil
+    Local aM := Nil
+    If !IndiceLigado()
+        Return Aberta(Recusa("sem_indice"))
+    EndIf
+    If ValType(cId) != "C" .Or. !EhHex64(cId)
+        Return Aberta(Recusa("tx"))
+    EndIf
+    aI := U_XoIdxTx(cId)
+    If aI == Nil
+        aM := TCSqlQuery("SELECT texto AS T FROM mempool WHERE id = '" + cId + "'")
+        If Len(aM) == 0
+            Return Aberta(Recusa("tx"))
+        EndIf
+        aI := TxPendente(U_XoTxDeTexto(aM[1]["T"]))
+    EndIf
+    jRet["ok"] := .T.
+    jRet["id"] := cId
+    jRet["estado"] := "pendente"
+    jRet["confirmacoes"] := 0
+    If aI[1] >= 0
+        jRet["estado"] := "confirmada"
+        jRet["altura"] := aI[1]
+        jRet["horario"] := aI[3]
+        jRet["confirmacoes"] := U_XoTopo()[1] - aI[1] + 1
+    EndIf
+    jRet["entradas"] := Junta(aI[4])
+    jRet["saidas"] := Junta(aI[5])
+    jRet["n_entradas"] := aI[6]
+    jRet["n_saidas"] := aI[7]
+    jRet["indexado"] := U_XoIdxAltura()
+Return Aberta(jRet)
+
+@Get("/historico/{endereco}")
+User Function XoRHistorico(oParam)
+    Local jRet := JsonObject():New()
+    Local cAntes := oParam["ANTES"]
+    Local aH := Nil
+    If !IndiceLigado()
+        Return Aberta(Recusa("sem_indice"))
+    EndIf
+    If cAntes == Nil
+        cAntes := ""
+    EndIf
+    aH := U_XoIdxHistorico(oParam["ENDERECO"], cAntes)
+    If aH == Nil
+        Return Aberta(Recusa("endereco"))
+    EndIf
+    jRet["ok"] := .T.
+    jRet["movimentos"] := Junta(aH[1])
+    jRet["proximo"] := aH[2]
+    jRet["indexado"] := U_XoIdxAltura()
+Return Aberta(jRet)
 
 // Emissao: todas as moedas emitidas circulam (nao ha reserva nem queima).
 @Get("/supply")
@@ -280,7 +348,7 @@ User Function XoRSupply(oParam)
     jRet["circulante"] := U_XoXotvs(U_XoEmitido(nAlt))
     jRet["total"] := U_XoXotvs(U_XoEmitido(nAlt))
     jRet["maximo"] := U_XoXotvs(U_XoEmitido(XO_HALVING * XO_ERAS))
-Return jRet
+Return Aberta(jRet)
 
 // Numero puro em XOTVS, como os agregadores pedem.
 @Get("/supply/circulante")
@@ -310,6 +378,7 @@ User Function XoJob(cCfg)
     Local nUltima := Seconds()
     Local nCiclo := Val(GetEnv("XOTVS_CICLO"))
     Local lTokens := oCfg["tokens"] == .T.
+    Local lIndice := IndiceLigado()
     If nCiclo <= 0
         nCiclo := XO_CICLO
     EndIf
@@ -321,6 +390,9 @@ User Function XoJob(cCfg)
         EndIf
         If lTokens
             U_XoTokIndexa(50)
+        EndIf
+        If lIndice
+            U_XoIdxIndexa(50)
         EndIf
         // Seconds() volta a zero a meia-noite: a diferenca absoluta tambem dispara ai.
         If Abs(Seconds() - nUltima) >= nCiclo
@@ -633,6 +705,10 @@ Static Function TokensLigados()
     Local oCfg := LeConfig(GetEnv("XOTVS_CONFIG"))
 Return oCfg != Nil .And. oCfg["tokens"] == .T.
 
+// Ligado no config e nao desarmado na partida (ver U_XoIdxInicia).
+Static Function IndiceLigado()
+Return Len(TCSqlQuery("SELECT valor AS V FROM config WHERE chave = 'indice'")) > 0
+
 Static Function PedidosHoje()
 Return Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM torneira WHERE dia = '" + Left(U_XoAgoraUTC(), 8) + "'")[1]["N"]))
 
@@ -678,6 +754,33 @@ Static Function EhIp(cIp)
         EndIf
     Next
 Return .T.
+
+// Resposta de consulta que qualquer site pode ler (CORS): os dados ja sao publicos e o no nao tem
+// sessao. So nos GET. O X-Polio ignora o cabecalho se a rota responder por Return.
+Static Function Aberta(jRet)
+    oRest:setKeyHeaderResponse("Access-Control-Allow-Origin", "*")
+    oRest:setResponse(jRet)
+Return Nil
+
+// Tx da mempool no formato de U_XoIdxTx, com altura -1.
+Static Function TxPendente(aTx)
+    Local aEnt := {}
+    Local aSai := {}
+    Local aU := Nil
+    Local cDono := ""
+    Local nI := Nil
+    For nI := 1 To Min(Len(aTx[TX_ENT]), XO_IDX_LISTA)
+        aU := U_XoBuscaUtxo(aTx[TX_ENT][nI][E_TXID], aTx[TX_ENT][nI][E_IDX])
+        cDono := "0:" + U_XoEndereco(aTx[TX_ENT][nI][E_CHAVE])
+        If aU != Nil
+            cDono := Num(aU[S_VALOR]) + ":" + aU[S_END]
+        EndIf
+        aAdd(aEnt, aTx[TX_ENT][nI][E_TXID] + ":" + Num(aTx[TX_ENT][nI][E_IDX]) + ":" + cDono)
+    Next
+    For nI := 1 To Min(Len(aTx[TX_SAI]), XO_IDX_LISTA)
+        aAdd(aSai, Num(aTx[TX_SAI][nI][S_VALOR]) + ":" + aTx[TX_SAI][nI][S_END])
+    Next
+Return { -1, 0, "", aEnt, aSai, Len(aTx[TX_ENT]), Len(aTx[TX_SAI]) }
 
 Static Function Recusa(cErro)
     Local jRet := JsonObject():New()

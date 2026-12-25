@@ -117,6 +117,103 @@ User Function XoWEnviar(oParam)
     jRet["txid"] := aR[2]
 Return jRet
 
+// Varios destinos numa transacao: "pagamentos" = "endereco:fatias,...".
+@Post("/api/pagar")
+User Function XoWPagar(oParam)
+    If !Autorizado()
+        Return Negado()
+    EndIf
+Return Enviado(U_XoCartPaga(GetEnv("XOTVS_NO"), Chave(), oParam["PAGAMENTOS"]))
+
+// Registro do SHA-256 de um arquivo; o arquivo em si nunca chega aqui.
+@Get("/api/documento")
+User Function XoWDocumento(oParam)
+    Local jRet := JsonObject():New()
+    Local aR := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    aR := U_XoCartDocumento(GetEnv("XOTVS_NO"), oParam["HASH"])
+    If !Empty(aR[1])
+        Return Erro(aR[1])
+    EndIf
+    jRet["ok"] := .T.
+    jRet["registrado"] := aR[2] != Nil
+    If aR[2] != Nil
+        jRet["txid"] := aR[2][1]
+        jRet["altura"] := aR[2][2]
+        jRet["horario"] := aR[2][3]
+        jRet["confirmacoes"] := aR[2][4]
+    EndIf
+Return jRet
+
+@Post("/api/documento")
+User Function XoWRegistra(oParam)
+    If !Autorizado()
+        Return Negado()
+    EndIf
+Return Enviado(U_XoCartEnvia(GetEnv("XOTVS_NO"), Chave(), oParam["HASH"], "1"))
+
+@Get("/api/tokens")
+User Function XoWTokens(oParam)
+    Local jRet := JsonObject():New()
+    Local aR := Nil
+    Local aL := {}
+    Local jT := Nil
+    Local nI := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    If Empty(Chave())
+        Return Erro("chave")
+    EndIf
+    aR := U_XoCartTokens(GetEnv("XOTVS_NO"), U_XoEndereco(U_XoChavePub(Chave())))
+    If !Empty(aR[1])
+        Return Erro(aR[1])
+    EndIf
+    For nI := 1 To Len(aR[2])
+        jT := JsonObject():New()
+        jT["id"] := aR[2][nI][1]
+        jT["simbolo"] := aR[2][nI][2]
+        jT["casas"] := aR[2][nI][3]
+        jT["quantidade"] := Num(aR[2][nI][4])
+        aAdd(aL, jT)
+    Next
+    jRet["ok"] := .T.
+    jRet["tokens"] := aL
+Return jRet
+
+// "op": emitir (simbolo, casas), transferir (id, destino) ou queimar (id); "quantidade" e "casas"
+// em texto so de digitos.
+@Post("/api/token")
+User Function XoWToken(oParam)
+    Local cNo := GetEnv("XOTVS_NO")
+    Local cOp := oParam["OP"]
+    Local cQtd := oParam["QUANTIDADE"]
+    Local cCasas := oParam["CASAS"]
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    If ValType(cOp) != "C"
+        Return Erro("operacao")
+    EndIf
+    If cOp == "emitir"
+        If ValType(oParam["SIMBOLO"]) != "C" .Or. ValType(cCasas) != "C" .Or. Len(cCasas) != 1 .Or. !EhNum(cCasas)
+            Return Erro("simbolo_invalido")
+        EndIf
+        Return Enviado(U_XoCartToken(cNo, Chave(), XO_TOK_EMITIR, cQtd, U_XoTokRef(oParam["SIMBOLO"], Val(cCasas)), ""))
+    EndIf
+    If cOp != "transferir" .And. cOp != "queimar"
+        Return Erro("operacao")
+    EndIf
+    If ValType(oParam["ID"]) != "C"
+        Return Erro("token_invalido")
+    EndIf
+    If cOp == "transferir"
+        Return Enviado(U_XoCartToken(cNo, Chave(), XO_TOK_TRANSFERIR, cQtd, oParam["ID"], oParam["DESTINO"]))
+    EndIf
+Return Enviado(U_XoCartToken(cNo, Chave(), XO_TOK_QUEIMAR, cQtd, oParam["ID"], ""))
+
 // Pede moedas a torneira do no para o endereco desta carteira.
 @Post("/api/torneira")
 User Function XoWTorneira(oParam)
@@ -152,6 +249,23 @@ Static Function Autorizado()
         EndIf
     EndIf
 Return .T.
+
+// Nome da carteira, ou "" se a chave ainda nao existe.
+Static Function Chave()
+    If Empty(U_XoChavePub(GetEnv("XOTVS_CARTEIRA")))
+        Return ""
+    EndIf
+Return GetEnv("XOTVS_CARTEIRA")
+
+// Resposta de um envio: aR = { codigo_de_erro, txid }.
+Static Function Enviado(aR)
+    Local jRet := JsonObject():New()
+    If !Empty(aR[1])
+        Return Erro(aR[1])
+    EndIf
+    jRet["ok"] := .T.
+    jRet["txid"] := aR[2]
+Return jRet
 
 Static Function Js(cArq)
 Return { "__RAW_HTTP__", "application/javascript; charset=utf-8", MemoRead(cArq) }
