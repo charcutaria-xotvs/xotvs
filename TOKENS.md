@@ -72,4 +72,5 @@ A transação é ignorada como comando (e continua válida como pagamento XOTVS)
 - A carteira não vê saídas já gastas na mempool: espere o bloco antes de enviar outra
   transação, ou a segunda pode ser descartada (`duplo`).
 - Não pague XOTVS para um endereço que começa com `584f544b01`: é um comando, não uma pessoa. A
-  carteira deste repositório recusa.
+  carteira e a torneira deste repositório recusam. Quem paga endereços informados por terceiros
+  (torneira, loja, corretora) deve recusar também, ou assinará o comando com a própria chave.

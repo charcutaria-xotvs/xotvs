@@ -19,6 +19,7 @@ User Function TesteTokens()
     Local a2 := Nil
     Local a3 := Nil
     Local a4 := Nil
+    Local nI := Nil
 
     PQCKeyGen("ML-DSA-65+Ed25519", "alice")
     PQCKeyGen("ML-DSA-65+Ed25519", "bob")
@@ -127,9 +128,33 @@ User Function TesteTokens()
     U_XoTokIndexa(50)
     nF += U_XoChk(U_XoTokSaldo(cTk, cA) == 1000, "transferir para si mesmo mantem o saldo")
 
+    // --- falha de gravacao no meio: nada fica marcado como indexado, e a proxima vez acerta
+    ZeraTok()
+    TCSqlExec("CREATE TRIGGER trava BEFORE INSERT ON tok_mov BEGIN SELECT RAISE(ABORT, 'x'); END")
+    nF += U_XoChk(U_XoTokIndexa(50) == 0 .And. U_XoTokAltura() == -1 .And. U_XoTokInfo(cTk) == Nil, "falha ao gravar desfaz o lote")
+    TCSqlExec("DROP TRIGGER trava")
+    nF += U_XoChk(U_XoTokIndexa(50) == 4 .And. U_XoTokSaldo(cTk, cA) == 1000, "lote refeito depois da falha")
+
+    // --- blocos grandes: cada lote para perto de 1 MB
+    Zera()
+    U_XoTokIndexa(50)
+    For nI := 1 To 3
+        Falso(nI, 9000)
+    Next
+    nF += U_XoChk(U_XoTokIndexa(50) == 2 .And. U_XoTokIndexa(50) == 1 .And. U_XoTokAltura() == 3, "lote limitado por tamanho")
+
     If nF > 0
         UserException(cValToChar(nF) + " falha(s)")
     EndIf
+Return
+
+// Bloco de nSaidas saidas gravado direto na cadeia, sem consenso.
+Static Function Falso(nAlt, nSaidas)
+    Local cTexto := Num(nAlt) + "|" + Replicate("0", 64) + "|20261206000000|12|" + Replicate("0", 64) + "|0~|" + ;
+        Replicate("1:" + Replicate("a", 64) + ";", nSaidas) + "1:" + Replicate("a", 64) + "|1"
+    Local cHash := U_XoBlocoHash(U_XoBlocoDeTexto(cTexto))
+    TCSqlExec("INSERT INTO blocos (hash, altura, anterior, esforco, texto) VALUES ('" + cHash + "', " + Num(nAlt) + ", '', 0, '" + cTexto + "')")
+    TCSqlExec("INSERT INTO cadeia (altura, hash) VALUES (" + Num(nAlt) + ", '" + cHash + "')")
 Return
 
 // Minera um bloco (12 bits) sobre aAnt e o entrega a cadeia.

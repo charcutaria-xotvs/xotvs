@@ -4,6 +4,8 @@
 #include "cadeia.prw"
 #include "tokens_formato.prw"
 
+#define XO_TOK_LOTE 1000000   // bytes de blocos lidos por chamada: o job nao fica preso num lote
+
 User Function XoTokInicia()
     TCSqlExec("CREATE TABLE IF NOT EXISTS tok_blocos (altura INTEGER PRIMARY KEY, hash TEXT)")
     TCSqlExec("CREATE TABLE IF NOT EXISTS tokens (id TEXT PRIMARY KEY, simbolo TEXT, casas INTEGER, emitido INTEGER, emissor TEXT, altura INTEGER, txid TEXT)")
@@ -20,26 +22,43 @@ User Function XoTokAltura()
 Return Numero("SELECT COALESCE(MAX(altura), -1) AS N FROM tok_blocos")
 
 // Alcanca a cadeia ativa: desfaz os blocos indexados que sairam dela e aplica ate nMax dos
-// seguintes. Devolve quantos aplicou.
+// seguintes (menos, se forem grandes). Devolve quantos aplicou; 0 tambem se a gravacao falhou, e
+// ai nada muda e a proxima chamada tenta de novo. Os blocos sao lidos antes da transacao: ler e
+// lento, e a trava de escrita do banco barraria os pedidos que chegam as rotas.
 User Function XoTokIndexa(nMax)
     Local nComum := AlturaComum()
     Local lDesfaz := nComum < U_XoTokAltura()
     Local aT := U_XoBlocosDesde(nComum + 1, nMax)
+    Local aLidos := {}
+    Local nBytes := 0
+    Local lOk := .T.
     Local nI := Nil
     If !lDesfaz .And. Len(aT) == 0
         Return 0
     EndIf
-    TCSqlExec("BEGIN IMMEDIATE")
-    If lDesfaz
-        TCSqlExec("DELETE FROM tok_blocos WHERE altura > " + Num(nComum))
-        TCSqlExec("DELETE FROM tokens WHERE altura > " + Num(nComum))
-        TCSqlExec("DELETE FROM tok_mov WHERE altura > " + Num(nComum))
-    EndIf
     For nI := 1 To Len(aT)
-        IndexaBloco(U_XoBlocoDeTexto(aT[nI]))
+        If nBytes >= XO_TOK_LOTE
+            Exit
+        EndIf
+        nBytes += Len(aT[nI])
+        aAdd(aLidos, LeBloco(U_XoBlocoDeTexto(aT[nI])))
     Next
-    TCSqlExec("COMMIT")
-Return Len(aT)
+    If !Grava("BEGIN IMMEDIATE")
+        Return 0
+    EndIf
+    If lDesfaz
+        lOk := Grava("DELETE FROM tok_blocos WHERE altura > " + Num(nComum)) .And. ;
+            Grava("DELETE FROM tokens WHERE altura > " + Num(nComum)) .And. ;
+            Grava("DELETE FROM tok_mov WHERE altura > " + Num(nComum))
+    EndIf
+    For nI := 1 To Len(aLidos)
+        lOk := lOk .And. IndexaBloco(aLidos[nI])
+    Next
+    If !lOk .Or. !Grava("COMMIT")
+        TCSqlExec("ROLLBACK")
+        Return 0
+    EndIf
+Return Len(aLidos)
 
 // Saldo gravado no ultimo movimento da conta, como origem ou destino.
 User Function XoTokSaldo(cToken, cEnd)
@@ -98,19 +117,33 @@ Static Function AlturaComum()
     EndIf
 Return Val(cValToChar(aR[1]["A"]))
 
-Static Function IndexaBloco(aB)
+// { nAltura, cHash, { { aComando, cTxid, nPosicao }, ... } }
+Static Function LeBloco(aB)
+    Local aCs := {}
     Local aC := Nil
     Local nI := Nil
     For nI := 1 To Len(aB[B_TXS])
         aC := U_XoTokComando(aB[B_TXS][nI])
         If aC != Nil
-            Executa(aC, U_XoTxId(aB[B_TXS][nI]), aB[B_ALT], nI)
+            aAdd(aCs, { aC, U_XoTxId(aB[B_TXS][nI]), nI })
         EndIf
     Next
-    TCSqlExec("INSERT INTO tok_blocos (altura, hash) VALUES (" + Num(aB[B_ALT]) + ", '" + U_XoBlocoHash(aB) + "')")
-Return
+Return { aB[B_ALT], U_XoBlocoHash(aB), aCs }
+
+Static Function Grava(cSql)
+Return TCSqlExec(cSql) >= 0
+
+Static Function IndexaBloco(aLido)
+    Local nI := Nil
+    For nI := 1 To Len(aLido[3])
+        If !Executa(aLido[3][nI][1], aLido[3][nI][2], aLido[1], aLido[3][nI][3])
+            Return .F.
+        EndIf
+    Next
+Return Grava("INSERT INTO tok_blocos (altura, hash) VALUES (" + Num(aLido[1]) + ", '" + aLido[2] + "')")
 
 // Aplica um comando; sem efeito se a regra de TOKENS.md nao for cumprida neste ponto.
+// .F. so se a gravacao falhar.
 Static Function Executa(aC, cTxid, nAlt, nPos)
     Local cToken := aC[K_REF]
     Local cDe := aC[K_DE]
@@ -121,16 +154,18 @@ Static Function Executa(aC, cTxid, nAlt, nPos)
         cToken := U_XoTokId(cTxid)
         cDe := ""
         If U_XoTokInfo(cToken) != Nil
-            Return
+            Return .T.
         EndIf
         aS := U_XoTokSimbolo(aC[K_REF])
-        TCSqlExec("INSERT INTO tokens (id, simbolo, casas, emitido, emissor, altura, txid) VALUES ('" + cToken + "', '" + aS[1] + "', " + ;
+        If !Grava("INSERT INTO tokens (id, simbolo, casas, emitido, emissor, altura, txid) VALUES ('" + cToken + "', '" + aS[1] + "', " + ;
             Num(aS[2]) + ", " + Num(aC[K_QTD]) + ", '" + aC[K_DE] + "', " + Num(nAlt) + ", '" + cTxid + "')")
+            Return .F.
+        EndIf
     Else
         nDe := U_XoTokSaldo(cToken, cDe) - aC[K_QTD]
         // Token inexistente cai aqui tambem: saldo zero.
         If nDe < 0
-            Return
+            Return .T.
         EndIf
     EndIf
     If !Empty(aC[K_PARA])
@@ -141,9 +176,8 @@ Static Function Executa(aC, cTxid, nAlt, nPos)
             nPara := U_XoTokSaldo(cToken, aC[K_PARA]) + aC[K_QTD]
         EndIf
     EndIf
-    TCSqlExec("INSERT INTO tok_mov (altura, pos, token, de, para, quantidade, saldo_de, saldo_para) VALUES (" + Num(nAlt) + ", " + Num(nPos) + ", '" + ;
+Return Grava("INSERT INTO tok_mov (altura, pos, token, de, para, quantidade, saldo_de, saldo_para) VALUES (" + Num(nAlt) + ", " + Num(nPos) + ", '" + ;
         cToken + "', '" + cDe + "', '" + aC[K_PARA] + "', " + Num(aC[K_QTD]) + ", " + Num(nDe) + ", " + Num(nPara) + ")")
-Return
 
 Static Function Numero(cSql)
 Return Val(cValToChar(TCSqlQuery(cSql)[1]["N"]))

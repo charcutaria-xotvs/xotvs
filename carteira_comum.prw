@@ -73,6 +73,11 @@ User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
     EndIf
 Return U_XoCartManda(cNo, cNome, { { Val(cValor), cDestino } })
 
+// As saidas da maior para a menor. Cada entrada custa ~7 KB na tx: juntar centenas de saidas de
+// 1 fatia (vem uma em cada token recebido) passaria do limite de tamanho.
+User Function XoCartMaiores(aU)
+Return aSort(aU, , , {|x, y| x[3] > y[3] })
+
 // Monta, assina e envia uma tx de cNome com as saidas aFixas ({ {nValor, cEndereco}, ... }),
 // nessa ordem, e o troco no fim. Mesmo retorno de XoCartEnvia.
 User Function XoCartManda(cNo, cNome, aFixas)
@@ -100,7 +105,7 @@ User Function XoCartManda(cNo, cNome, aFixas)
         nTotal += aFixas[nI][S_VALOR]
         aAdd(aSai, aFixas[nI])
     Next
-    aP := U_XoPagamento(aU, {}, aFixas[1][S_END], nTotal, cEnd)
+    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, aFixas[1][S_END], nTotal, cEnd)
     If aP == Nil
         Return { "saldo_insuficiente", "" }
     EndIf
