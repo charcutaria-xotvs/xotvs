@@ -46,6 +46,9 @@
 #define XO_COM_BTC_HASH   "000000000000000000004adb8941765aa8a5e3eaba4cbb6135fb21487c813bdf"
 #define XO_COM_TS         "20261214001504"
 #define XO_COM_NONCE      26031514
+// Ponto de controle: bloco de 24/12/2026, 11:38 UTC. Nenhum no troca este bloco nem os anteriores.
+#define XO_COM_CP_ALTURA  13200
+#define XO_COM_CP_HASH    "0000001b6a62b9ee3dfd783856b517445d7570831eb0db44e1b894eb742a27fd"
 
 // Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese }, ou Nil se XOTVS_REDE
 // nomeia rede desconhecida. "local" (testes e laboratorio): XOTVS_BITS (padrao 12) na
@@ -79,7 +82,7 @@ User Function XoRede()
         EndIf
         Return { "comunidade-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
             { 0, SHA256("charcutaria XOTVS | rede comunidade | bitcoin " + Num(XO_COM_BTC_ALTURA) + " | " + XO_COM_BTC_HASH), ;
-              XO_COM_TS, 24, SHA256(""), XO_COM_NONCE, {} }, {} }
+              XO_COM_TS, 24, SHA256(""), XO_COM_NONCE, {} }, { { XO_COM_CP_ALTURA, XO_COM_CP_HASH } } }
     EndIf
     If !Empty(cRede) .And. cRede != "teste"
         Return Nil

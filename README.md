@@ -31,8 +31,8 @@ dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
 **Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
 980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
-(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.1.0, com
-[tokens](#tokens) fora do consenso e o mesmo protocolo da 2.0.1. Software novo e sem
+(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.1.1, com
+[tokens](#tokens) fora do consenso e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
@@ -219,6 +219,7 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
+sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
 sh testes/cenario_tokens.sh      # tokens: rotas, emitir, transferir, queimar, nó sem tokens
 sh testes/cenario_instalador.sh  # pacote Linux: instala, nó só em 127.0.0.1 minerando para a carteira, reinstala, atualiza, desinstala
 sh testes/cenario_deb.sh         # .deb de verdade (dpkg -i/-r) num container Debian 12 (pulado sem docker)

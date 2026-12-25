@@ -42,10 +42,11 @@ XOTVS_REDE=comunidade XOTVS_BTC_ALTURA=980050 XOTVS_BTC_HASH=<hash do bloco> \
 
 - Os nós trocaram `XOTVS_REDE=teste` por `XOTVS_REDE=comunidade` (hoje o padrão do `instalar.sh`).
 - O protocolo aceita pontos de controle, que impedem uma reorganização de voltar para trás de um
-  bloco. Até a versão 2.1.0, a rede comunidade não tem nenhum publicado.
+  bloco. O primeiro da rede comunidade é o bloco 13 200, publicado na versão 2.1.1 (hash em
+  `PROTOCOLO.md`).
 - Pagamento firme: 6 confirmações (`confirmado=` na carteira).
 
 ## Limites que continuam
 
 Rede pequena: quem juntar mais da metade da velocidade de mineração consegue reescrever os
-blocos. Para uso entre amigos, espere as 6 confirmações e não aceite valores altos.
+blocos depois do último ponto de controle. Para uso entre amigos, espere as 6 confirmações e não aceite valores altos.

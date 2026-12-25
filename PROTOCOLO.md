@@ -141,7 +141,15 @@ recusado com `checkpoint` se:
 - sua altura é a de um ponto e o hash é outro; ou
 - sua altura é menor ou igual à do último ponto e o nó já está nessa altura ou acima.
 
-Assim nenhuma reorganização volta para trás do último ponto. Na rede local a lista vem de
+Assim nenhuma reorganização volta para trás do último ponto. Pontos publicados:
+
+| Rede | Altura | Hash | Desde |
+|---|---|---|---|
+| `comunidade-1` | 13200 | `0000001b6a62b9ee3dfd783856b517445d7570831eb0db44e1b894eb742a27fd` | nó 2.1.1 |
+
+Um ponto é uma decisão de quem publica o código, não dos mineradores: confira o hash num nó seu
+antes de atualizar (`GET /bloco/13200`). Nós anteriores à 2.1.1 seguem na mesma rede, mas sem essa
+proteção. Na rede local a lista vem de
 `XOTVS_CHECKPOINTS` (`altura:hash,altura:hash`).
 
 ## Escolha de cadeia

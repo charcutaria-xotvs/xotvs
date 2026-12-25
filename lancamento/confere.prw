@@ -16,7 +16,7 @@ User Function Confere()
     aG := aRede[5]
     nF += Chk(aRede[1] == "comunidade-1", "id da rede")
     nF += Chk(aRede[2] == 30 .And. aRede[3] == 60 .And. aRede[4] == 20, "reajuste a cada 30, alvo 60 s, piso 20 bits")
-    nF += Chk(Len(aRede[6]) == 0, "sem pontos de controle no lancamento")
+    nF += Chk(Len(aRede[6]) == 1 .And. aRede[6][1][1] == 13200 .And. aRede[6][1][2] == "0000001b6a62b9ee3dfd783856b517445d7570831eb0db44e1b894eb742a27fd", "ponto de controle no bloco 13200")
     nF += Chk(aG[1] == 0 .And. Empty(aG[7]) .And. aG[5] == SHA256(""), "genese sem transacoes")
     nF += Chk(aG[2] == SHA256(cSemente), "anterior = SHA256 da semente publica")
     nF += Chk(aG[4] == 24 .And. U_XoEsforcoOk(U_XoBlocoHash(aG), 24), "prova de esforco de 24 bits")

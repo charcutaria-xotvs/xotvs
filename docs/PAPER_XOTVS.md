@@ -1,6 +1,6 @@
 # XOTVS, a criptomoeda da charcutaria OTVS: mineração, carteira e operação de um nó
 
-**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.1.0, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
+**Versão do documento:** dezembro de 2026, protocolo 2, nó 2.1.1, rede comunidade `comunidade-1` (no ar desde 13/12/2026, sobre o bloco 980 050 do Bitcoin).
 
 ## Resumo
 
@@ -27,7 +27,7 @@ especial: o nó público `https://xotvs.itmix.com.br` é só um ponto de entrada
 | Tempo de bloco | alvo de 60 s |
 | Prova | hash SHA-256 do cabeçalho começando com `bits` bits zero |
 | Reajuste | a cada 30 blocos, no máximo ±4 bits |
-| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle, se houver |
+| Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle |
 | Pagamento firme | 6 confirmações (~6 min) |
 | Taxa de transação | nenhuma: a soma das entradas é igual à das saídas |
 | Assinatura | ML-DSA-65+Ed25519, fixa na rede |
@@ -180,8 +180,10 @@ firme com 6 confirmações** (o bloco da transação e mais 5, cerca de 6 minuto
 mostra os dois números: `saldo=` conta tudo, `confirmado=` só as saídas com 6 ou mais
 confirmações; o explorador mostra o mesmo para qualquer endereço.
 
-O protocolo também aceita pontos de controle, blocos fixos que nenhum nó aceita trocar. Até a
-versão 2.1.0 a rede comunidade não tem nenhum publicado: hoje a proteção são as confirmações.
+Além disso, o código traz pontos de controle, blocos fixos que o nó não aceita trocar. O primeiro
+da rede comunidade é o bloco 13 200, desde a versão 2.1.1. Ele protege esse bloco e os anteriores;
+para os seguintes valem as confirmações. Quem publica o código escolhe o ponto, então confira o
+hash (em `PROTOCOLO.md`) num nó seu.
 
 ### 3.5 Guarda da carteira
 
@@ -308,7 +310,7 @@ Consulte `GET /status` no seu nó e no nó público. Estão na mesma cadeia quan
 curl -s http://127.0.0.1:18801/status
 curl -s https://xotvs.itmix.com.br/status
 # {"altura":14687,"bits":25,"esforco":...,"fila":0,"hash":"0000004...","mempool":0,
-#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.1.0"}
+#  "peers":7,"proximos_bits":25,"recompensa":5000000000,"rede":"comunidade-1","versao":"2.1.1"}
 ```
 
 `fila` é o que chegou e ainda não foi aplicado; deve voltar a zero em segundos.
@@ -344,8 +346,9 @@ curl -s https://xotvs.itmix.com.br/status
 - **Sem taxas.** Com blocos de até 500 transações, um ataque de spam pode lotar a mempool;
   o limite por IP e o teto da mempool contêm, mas não resolvem.
 - **Ataque de maioria.** Quem tiver mais da metade da velocidade de hash da rede reescreve os
-  blocos. Numa rede pequena isso custa pouco (uma placa de vídeo supera a rede inteira): é o
-  maior risco de qualquer moeda nova. Por isso as 6 confirmações e valores pequenos.
+  blocos depois do último ponto de controle. Numa rede pequena isso custa pouco (uma placa de
+  vídeo supera a rede inteira): é o maior risco de qualquer moeda nova. Por isso as
+  6 confirmações e valores pequenos.
 
 ## Referências
 
