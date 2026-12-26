@@ -1,5 +1,12 @@
 # Mantem o no XOTVS rodando (chamado oculto pelo atalho da pasta Inicializar), em prioridade
 # minima, religando 30 s depois se ele cair. Uma instancia por usuario.
+param([switch]$Oculto)
+# No Windows 11 o "-WindowStyle Hidden" do atalho deixa aberta uma janela preta do Terminal, e fecha-la
+# matava o no. Um processo ja criado oculto nao ganha janela: reabre-se assim.
+if (-not $Oculto) {
+    Start-Process powershell.exe -WindowStyle Hidden -ArgumentList "-NoProfile -ExecutionPolicy Bypass -File `"$PSCommandPath`" -Oculto"
+    exit
+}
 . "$PSScriptRoot\comum.ps1"
 $mx = New-Object Threading.Mutex($false, 'Local\charcutaria-xotvs-no')
 if (-not $mx.WaitOne(0)) { exit 0 }

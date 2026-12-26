@@ -16,9 +16,9 @@ User Function TesteRegras()
     nF += U_XoChk(U_XoBlocoHash(aG) == "000000b9074e1fe5908a075956cefa3a19b17d315735828564eafa318b440bbf" .And. U_XoEsforcoOk(U_XoBlocoHash(aG), 24), "genese da rede de teste 1")
 
     // --- esforco em bits (zeros binarios no inicio do hash)
-    nF += U_XoChk(U_XoEsforcoOk("000abc", 12) .And. !U_XoEsforcoOk("00abc0", 12), "12 bits = 3 zeros hex")
-    nF += U_XoChk(U_XoEsforcoOk("007f", 9) .And. !U_XoEsforcoOk("0080", 9), "9 bits: 2 zeros e digito < 8")
-    nF += U_XoChk(U_XoEsforcoOk("1f", 3) .And. !U_XoEsforcoOk("2f", 3) .And. U_XoEsforcoOk("ff", 0), "bits parciais no primeiro digito")
+    nF += U_XoChk(U_XoEsforcoOk(PadR("000abc", 64, "0"), 12) .And. !U_XoEsforcoOk(PadR("00abc0", 64, "0"), 12), "12 bits = 3 zeros hex")
+    nF += U_XoChk(U_XoEsforcoOk(PadR("007f", 64, "0"), 9) .And. !U_XoEsforcoOk(PadR("0080", 64, "0"), 9), "9 bits: 2 zeros e digito < 8")
+    nF += U_XoChk(U_XoEsforcoOk(PadR("1f", 64, "0"), 3) .And. !U_XoEsforcoOk(PadR("2f", 64, "0"), 3) .And. U_XoEsforcoOk(PadR("ff", 64, "0"), 0), "bits parciais no primeiro digito")
     nF += U_XoChk(U_XoEsforco(10) == 1024 .And. U_XoEsforco(24) == 16 ^ 6, "esforco = 2^bits")
 
     // --- reajuste: (bits atuais, segundos da janela, segundos esperados, piso)
@@ -48,7 +48,7 @@ User Function TesteRegras()
     // recompensa e esforco nao dependem da precedencia de ^ (X-Polio 6.6.0 a
     // igualou a do Protheus: 8 / 2 ^ 2 = 16)
     nF += U_XoChk(U_XoRecompensa(1) == 5000000000 .And. U_XoRecompensa(525600) == 2500000000 .And. U_XoRecompensa(525600 * 2) == 1250000000, "recompensa da era 0, 1 e 2")
-    nF += U_XoChk(U_XoEsforcoOk("0000003", 26) .And. !U_XoEsforcoOk("0000004", 26) .And. U_XoEsforcoOk("0000001", 27) .And. !U_XoEsforcoOk("0000002", 27), "esforco com resto de bits 2 e 3")
+    nF += U_XoChk(U_XoEsforcoOk(PadR("0000003", 64, "0"), 26) .And. !U_XoEsforcoOk(PadR("0000004", 64, "0"), 26) .And. U_XoEsforcoOk(PadR("0000001", 64, "0"), 27) .And. !U_XoEsforcoOk(PadR("0000002", 64, "0"), 27), "esforco com resto de bits 2 e 3")
     nF += U_XoChk(U_XoXotvs(150000000) == "1.50000000" .And. U_XoXotvs(0) == "0.00000000", "fatias em XOTVS com 8 casas")
 
     // --- pontos de controle: { {altura, hash}, ... }

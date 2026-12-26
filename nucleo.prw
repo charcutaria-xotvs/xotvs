@@ -498,7 +498,8 @@ User Function XoEsforcoOk(cHash, nBits)
     Local nZ := Int(nBits / 4)
     Local nR := nBits - nZ * 4
     // nBits pode vir de fora: 10^15 aqui pediria 250 TB de zeros e derrubaria o no.
-    If nBits < 0 .Or. nBits > 256
+    // Hash que nao e hash (At devolveria 0) tambem nao vale; o no so passa hash que ele mesmo calculou.
+    If nBits < 0 .Or. nBits > 256 .Or. !EhHex64(cHash)
         Return .F.
     EndIf
     If Left(cHash, nZ) != Replicate("0", nZ)

@@ -80,6 +80,7 @@ User Function TesteLacunas()
     nF += U_XoChk(U_XoCondErro("C1=x", "1=0=" + cPubA + PQCSign("ana", cId), cId, 10) == "condicao", "condicao ilegivel com prova boa")
     nF += U_XoChk(U_XoCondLe("C1=x=0=0=" + cA) == Nil .And. U_XoCondLe("C1=1x=0=0=" + cA) == Nil .And. U_XoCondLe("C1=1=x=0=" + cA) == Nil, "quantidade ou altura que nao e numero")
     nF += U_XoChk(!EhNum(":") .And. !EhNum("/") .And. !EhNum("1:"), "vizinhos dos digitos na tabela de caracteres")
+    nF += U_XoChk(!U_XoEsforcoOk(Replicate("F", 64), 1) .And. !U_XoEsforcoOk("", 3) .And. !U_XoEsforcoOk(Replicate("0", 63), 4) .And. U_XoEsforcoOk(Replicate("7", 64), 1) .And. !U_XoEsforcoOk(Replicate("8", 64), 1), "esforco so de hash bem formado")
     If nF > 0
         UserException(cValToChar(nF) + " falha(s)")
     EndIf

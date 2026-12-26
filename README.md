@@ -222,7 +222,8 @@ ssh-keygen -Y verify -f assinante -I xotvs -n xotvs -s SHA256SUMS.sig < SHA256SU
 **Windows:** baixe e abra o [instalador](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) (não pede administrador;
 instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar). Por não ser
 assinado, o Windows pode avisar "O Windows protegeu o computador": *Mais informações* →
-*Executar assim mesmo*.
+*Executar assim mesmo*. Para atualizar, abra o instalador novo: ele para o nó, troca o programa e
+mantém carteira e configuração. Com os instaladores até a 2.3.4 aparecia "Erro ao abrir o arquivo": use o da 2.3.5 em diante.
 
 **Debian, Ubuntu, Mint** também têm `.deb`: `curl -L -o xotvs.deb https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-linux-amd64.deb && sudo apt install ./xotvs.deb`
 (ARM64: `xotvs-linux-arm64.deb`); depois abra **Carteira XOTVS** no menu (ou rode `xotvs`): no

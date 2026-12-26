@@ -37,7 +37,7 @@ User Function TesteNucleo()
     // --- genese e esforco
     nF += U_XoChk(aG[4] == 12, "genese local com XOTVS_BITS")
     nF += U_XoChk(U_XoBlocoTexto(U_XoBlocoDeTexto(U_XoBlocoTexto(aG))) == U_XoBlocoTexto(aG), "ida e volta genese")
-    nF += U_XoChk(U_XoEsforcoOk("000abc", 12) .And. !U_XoEsforcoOk("00abc0", 12), "esforco por zeros")
+    nF += U_XoChk(U_XoEsforcoOk(PadR("000abc", 64, "0"), 12) .And. !U_XoEsforcoOk(PadR("00abc0", 64, "0"), 12), "esforco por zeros")
 
     // --- bloco 1 valido e erros de cabecalho
     bUtxo := {|cId, nI| Nil }
