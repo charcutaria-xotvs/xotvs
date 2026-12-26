@@ -43,6 +43,12 @@ User Function XoBancoInicia()
     ElseIf cValToChar(aR[1]["V"]) != U_XoRede()[1]
         Return "rede"
     EndIf
+    // Selo que a chave desta versao nao assinou (chave trocada depois de vazar): deixa de valer, com o final
+    // que veio dele. Sem isto o no ficaria preso no ramo de quem a roubou. O pendente se refaz sozinho.
+    TCSqlExec("DELETE FROM config WHERE chave = 'pendente'")
+    If !Empty(Config("selo")) .And. U_XoSeloLe(Config("selo")) == Nil
+        TCSqlExec("DELETE FROM config WHERE chave IN ('selo', 'final')")
+    EndIf
     If Len(TCSqlQuery("SELECT altura FROM cadeia WHERE altura = 0")) == 0
         Aplica(U_XoGenese(), U_XoEsforco(U_XoGenese()[B_DIF]))
     EndIf

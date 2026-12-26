@@ -13,6 +13,6 @@ abre() { (cd "$RAIZ" && XOTVS_CARTEIRA=$1 XOTVS_NO=127.0.0.1:18801 XOTVS_TOKEN=$
     espera 20 "curl -s -m 2 http://127.0.0.1:$2/" || falha "carteira $1 nao subiu"; }
 abre ana 18871; abre bia 18872
 espera 60 "[ \$(curl -s http://127.0.0.1:18801/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"altura\"]))') -ge 8 ]" || falha "nao minerou"
-python3 "$RAIZ/testes/tela.py" "$NAV" "$TOK" "$ana" "$bia" "$TMP" "${XOTVS_FOTOS:-}" || falha "tela"
-[ "$XOTVS_CONDICOES" -gt 100 ] || [ "$(wc -l < "$TMP/.advpp/keys/ana.contratos.txt")" -ge 2 ] || falha "contratos nao foram guardados ao lado da chave"
+for t in ${XOTVS_TELAS:-tela tela_hostil}; do python3 "$RAIZ/testes/$t.py" "$NAV" "$TOK" "$ana" "$bia" "$TMP" "${XOTVS_FOTOS:-}" || falha "$t"; done
+[ "$XOTVS_CONDICOES" -gt 100 ] || [ -n "${XOTVS_TELAS:-}" ] || [ "$(wc -l < "$TMP/.advpp/keys/ana.contratos.txt")" -ge 2 ] || falha "contratos nao foram guardados ao lado da chave"
 echo "CENARIO TELA PASSOU"

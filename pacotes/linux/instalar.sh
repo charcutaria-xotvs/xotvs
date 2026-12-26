@@ -33,6 +33,14 @@ if [ ! -f "$HOME/.advpp/keys/$CART.private.json" ] && [ ! -f "$D/no.json" ]; the
     [ "$(pede_senha 'Repita a senha: ')" = "$SENHA" ] || { echo "as senhas nao conferem"; exit 1; }
 fi
 
+# Pacote antigo, mesmo assinado, traria de volta defeito ja corrigido: so com pedido expresso.
+feito() { awk '{print $3}' "$1/VERSAO" 2> /dev/null || true; }
+A0=$(feito "$D"); N0=$(feito "$ORIG")
+if [ -n "$A0" ] && [ "${N0:-0}" -lt "$A0" ] && [ -z "${XOTVS_VOLTAR:-}" ]; then
+    echo "este pacote ($(cat "$ORIG/VERSAO")) e mais antigo que o instalado ($(cat "$D/VERSAO")); nada foi mudado."
+    echo "Para voltar mesmo assim: XOTVS_VOLTAR=1"; exit 1
+fi
+
 SC=""; LC=""
 if [ -z "${XOTVS_INST_SEM_SERVICO:-}" ]; then
     if [ "$SO" = Darwin ]; then LC="gui/$(id -u)"

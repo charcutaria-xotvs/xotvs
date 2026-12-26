@@ -6,6 +6,11 @@ export XOTVS_BITS=16 XOTVS_CICLO=2 XOTVS_CONDICOES=3
 ana=$(cart gerar ana | kv endereco); bob=$(cart gerar bob | kv endereco); selo=$(cart gerar selo | kv endereco); cart gerar ladrao > /dev/null
 MAU=$(printf 'ee%.0s' $(seq 32))
 (cd "$RAIZ/testes" && XOTVS_BITS=12 XOTVS_SELO=$selo advplc run prova_taxa_selo.prw --db-path "$TMP/p.db" 2>&1) || falha "regras"
+# chave do selo vazada e trocada, no mesmo banco
+nova=$(cart gerar nova | kv endereco)
+for f in "1 $selo" "2 $nova"; do
+    (cd "$RAIZ/testes" && FASE=${f% *} XOTVS_BITS=12 XOTVS_SELO=${f#* } advplc run prova_troca_selo.prw --db-path "$TMP/troca.db" 2>&1) || falha "troca da chave do selo"
+done
 alt() { t=0; until [ "$(st $1 altura)" -ge "$2" ] || [ $t -ge 240 ]; do sleep 1; t=$((t+1)); done; [ "$(st $1 altura)" -ge "$2" ] || falha "no $1 nao chegou a altura $2"; }
 recebeu() { curl -s -m 5 "http://127.0.0.1:1880$1/utxos/$bob" | grep -q ':700000000:'; }
 ataque() { # selado|aberto

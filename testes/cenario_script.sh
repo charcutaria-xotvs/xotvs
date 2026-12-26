@@ -32,11 +32,21 @@ rm "$TMP/ruim/SHA256SUMS.sig"; ssh-keygen -q -Y sign -f "$TMP/outra" -n xotvs "$
 um "$TMP/ruim" && falha "aceitou assinatura de outra chave"
 grep -q "assinatura nao confere" "$TMP/um.log" && [ ! -e "$D" ] || falha "assinatura errada: $(tail -2 "$TMP/um.log")"
 rm "$TMP/ruim/SHA256SUMS.sig"; um "$TMP/ruim" && falha "aceitou release sem assinatura"
+mkdir "$TMP/semssh"; for c in sh curl uname mktemp rm echo grep cut sha256sum tar cat dirname awk; do ln -s "$(command -v $c)" "$TMP/semssh/$c"; done
+(PATH="$TMP/semssh"; um "$TMP/rel") && falha "instalou sem ter como conferir a assinatura"
+grep -q "openssh-client" "$TMP/um.log" && [ ! -e "$D" ] || falha "sem ssh-keygen: $(tail -2 "$TMP/um.log")"
+ok "sem ssh-keygen: explica o que falta e nao instala nada"
 ok "pacote e soma trocados juntos, assinatura alheia ou ausente: recusa"
 um "$TMP/rel" || falha "instalar-xotvs: $(tail -5 "$TMP/um.log")"
 CM=$(cart endereco minha | kv endereco)
 [ ${#CM} -eq 64 ] && grep -q "$CM" "$D/no.json" || falha "carteira/no nao criados"
 ok "um comando: baixa, confere, instala carteira e no"
+V=$(cat "$D/VERSAO"); mkdir "$TMP/velho"; tar xzf "$TMP/rel/xotvs-linux-amd64.tar.gz" -C "$TMP/velho"; I=$(ls -d "$TMP"/velho/xotvs-*); echo "0.0.1 local 20200101000000" > "$I/VERSAO"
+XOTVS_INST_SEM_SERVICO=1 sh "$I/instalar.sh" < "$TMP/senhas" > "$TMP/v.log" 2>&1 && falha "voltou para versao antiga sem avisar"
+grep -q "mais antigo" "$TMP/v.log" && [ "$(cat "$D/VERSAO")" = "$V" ] || falha "volta: $(tail -2 "$TMP/v.log")"
+XOTVS_VOLTAR=1 XOTVS_INST_SEM_SERVICO=1 sh "$I/instalar.sh" < "$TMP/senhas" > "$TMP/v.log" 2>&1 && grep -q '^0.0.1' "$D/VERSAO" || falha "volta pedida: $(tail -2 "$TMP/v.log")"
+um "$TMP/rel" && [ "$(cat "$D/VERSAO")" = "$V" ] || falha "atualizar de novo: $(tail -2 "$TMP/um.log")"
+ok "pacote antigo: recusa, a nao ser com pedido expresso; o novo entra por cima"
 
 M=$TMP/mac; mkdir -p "$M"; tar xzf "$TMP/rel/xotvs-macos-arm64.tar.gz" -C "$TMP"
 I=$(ls -d "$TMP"/xotvs-*/ | head -1)

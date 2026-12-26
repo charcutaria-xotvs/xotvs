@@ -21,20 +21,20 @@ BASE=${XOTVS_BASE:-https://github.com/charcutaria-xotvs/xotvs/releases/latest/do
 ENTRADA=${XOTVS_ENTRADA:-/dev/tty}
 PAC=xotvs-$SO-$ARQ.tar.gz
 command -v curl > /dev/null || { echo "instale o curl e rode de novo"; exit 1; }
+command -v ssh-keygen > /dev/null && ! ssh-keygen -Y verify 2>&1 | grep -qiE 'illegal|unknown|invalid option' \
+    || { echo "para conferir a assinatura falta o ssh-keygen (OpenSSH 8.1 ou mais novo); nada foi instalado."
+         echo "Instale o OpenSSH (Debian/Ubuntu: sudo apt install openssh-client; Fedora: sudo dnf install openssh; Alpine: apk add openssh-keygen) e rode de novo."; exit 1; }
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 echo "charcutaria XOTVS: baixando $PAC..."
 curl -fsSL -o "$T/$PAC" "$BASE/$PAC" && curl -fsSL -o "$T/SHA256SUMS" "$BASE/SHA256SUMS" \
     || { echo "nao consegui baixar de $BASE"; exit 1; }
 # A chave que assina fica fora do GitHub: quem trocar os arquivos da release nao consegue assinar.
 ASSINANTE=${XOTVS_ASSINANTE:-"ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtRbS/6y2GAdsiYHGFtTusPPsz+9qjz/0WktJegtM2J"}
-if command -v ssh-keygen > /dev/null; then
-    curl -fsSL -o "$T/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig" || { echo "a release esta sem assinatura; nada foi instalado"; exit 1; }
-    echo "xotvs $ASSINANTE" > "$T/assinante"
-    ssh-keygen -Y verify -f "$T/assinante" -I xotvs -n xotvs -s "$T/SHA256SUMS.sig" < "$T/SHA256SUMS" > /dev/null 2>&1 \
-        || { echo "assinatura nao confere: release adulterada; nada foi instalado"; exit 1; }
-else
-    echo "aviso: sem ssh-keygen nao da para conferir a assinatura; conferindo so a soma"
-fi
+# Sem conferir a assinatura nao instala: a soma sozinha vem do mesmo lugar que o pacote.
+curl -fsSL -o "$T/SHA256SUMS.sig" "$BASE/SHA256SUMS.sig" || { echo "a release esta sem assinatura; nada foi instalado"; exit 1; }
+echo "xotvs $ASSINANTE" > "$T/assinante"
+ssh-keygen -Y verify -f "$T/assinante" -I xotvs -n xotvs -s "$T/SHA256SUMS.sig" < "$T/SHA256SUMS" > /dev/null 2>&1 \
+    || { echo "assinatura nao confere: release adulterada; nada foi instalado"; exit 1; }
 ESPERADA=$(grep " $PAC\$" "$T/SHA256SUMS" | cut -d' ' -f1)
 if command -v sha256sum > /dev/null; then OBTIDA=$(sha256sum "$T/$PAC" | cut -d' ' -f1)
 else OBTIDA=$(shasum -a 256 "$T/$PAC" | cut -d' ' -f1); fi

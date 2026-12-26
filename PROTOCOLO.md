@@ -57,7 +57,10 @@ ENTRADAS = txid:indice:chave_pub:assinatura ; ...     (vazio na coinbase)
 SAIDAS   = valor:endereco ; ...
 ```
 
-- `ALTURA_CB` = altura do bloco na coinbase, `0` nas demais.
+- `ALTURA_CB` = altura do bloco na coinbase. Nas demais as carteiras escrevem `0`, mas **qualquer número de 1 a 15 dígitos
+  vale** e não tem efeito: entra no `id`, que a assinatura cobre, e não muda valor, dono nem taxa. Todos os nós sempre
+  aceitaram assim; recusar agora separaria da rede quem não atualizasse, sem ganho nenhum.
+- Zeros à esquerda são aceitos na leitura (`007` = `7`). Hashes e `id` usam sempre o texto refeito, sem eles.
 - `indice` começa em 0 (posição da saída na tx de origem).
 - `chave_pub` = campo `public_key` (base64) da chave pública do X-Polio.
 - `endereco = SHA256("ML-DSA-65+Ed25519|" + chave_pub)`.
@@ -66,6 +69,7 @@ SAIDAS   = valor:endereco ; ...
   `id = SHA256("tx|comunidade-1|" + ...)`. Sem isso, quem minera nas duas redes com a mesma
   chave tem coinbases com o mesmo `id` nelas, e uma tx assinada na `teste-1` valeria também na
   comunidade (replay).
+  Nas redes `local-*`, de laboratório, o `id` também não leva o nome.
 - Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta.
 
 ### Bloco
@@ -162,8 +166,8 @@ nó, não regra de validade de bloco, e impede que alguém com mais mineração 
 antigos. Um nó sozinho, sem ninguém que confirme, não finaliza nada, para não se trancar no próprio ramo.
 
 O que isso não cobre: os últimos 100 blocos (cerca de 1 h 50 min) e um nó novo, que segue o ramo mais pesado a
-partir do último ponto de controle. Se a rede ficar partida ao meio por mais de 100 blocos, os lados não se
-juntam sozinhos: num deles, pare o nó, apague o banco e sincronize de novo.
+partir do último ponto de controle. Se a rede ficar partida ao meio por mais de 100 blocos, o selo decide: ao voltar o
+contato, os nós passam para o lado selado. Só quem pôs `"selo": false` precisa parar o nó, apagar o banco e sincronizar.
 
 ### Selo
 
@@ -189,6 +193,9 @@ assinatura de SHA256("selo|" + rede + "|" + altura + "|" + hash)
   isolada da rede, a volta pode desfazer blocos que os outros mineraram nesse tempo. O caminho é trocar uma chave por
   M de N quando houver mineradores independentes. Quem não quiser seguir selos usa `"selo": false` no config.
 - Config de quem sela: `"selo": "nome da chave"`.
+- **Troca da chave:** uma versão nova do nó traz outro `XO_COM_SELO`. Ao subir, o nó descarta o selo que a chave atual não
+  assinou e o ponto final que veio dele, e volta sozinho ao ramo que a chave nova selar, sem apagar o banco. O que fazer se
+  a chave sumir ou vazar está em [`docs/INCIDENTES.md`](docs/INCIDENTES.md).
 
 O selo não impede que um atacante com mais mineração faça os blocos seguintes e deixe transações de fora.
 

@@ -398,6 +398,7 @@ User Function XoCartProposta(cNo, cTexto)
     Local cErro := ""
     Local nTaxa := 0
     Local nPos := 0
+    Local aAss := Nil
     Local nI := Nil
     If ValType(cTexto) == "C"
         aTx := U_XoTxDeTexto(AllTrim(cTexto))
@@ -424,6 +425,13 @@ User Function XoCartProposta(cNo, cTexto)
     Next
     For nI := 1 To Len(aTx[TX_SAI])
         nTaxa -= aTx[TX_SAI][nI][S_VALOR]
+    Next
+    // Quem abre a proposta decide vendo quem ja assinou: assinatura forjada nao pode aparecer como de verdade.
+    aAss := U_XoCartAssinaram(aTx[TX_ENT][1][E_ASS])
+    For nI := 1 To Len(aAss)
+        If !AssinaturaOk(Left(aAss[nI][2], XO_TAM_CHAVE), U_XoTxId(aTx, oSt["rede"]), SubStr(aAss[nI][2], XO_TAM_CHAVE + 1))
+            Return { "assinatura" }
+        EndIf
     Next
 Return { "", aTx, cCond, U_XoTxId(aTx, oSt["rede"]), nTaxa, U_XoTokComando(aTx), oSt }
 

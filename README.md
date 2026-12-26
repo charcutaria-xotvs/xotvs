@@ -200,11 +200,24 @@ programas e preserva carteira e configuração; desinstalar remove o nó e **pre
 (`~/.advpp/keys/minha.*.json`; no Windows, `%USERPROFILE%\.advpp\keys`).
 
 **Linux e macOS, um comando** (detecta sistema e processador, baixa o pacote certo, confere a
-soma SHA-256 e instala; rodar de novo atualiza):
+assinatura e a soma SHA-256 e instala; sem `ssh-keygen` (OpenSSH) não instala; rodar de novo atualiza):
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh
 ```
+
+Esse comando confia no GitHub para entregar o próprio instalador. **Para não depender só dele**, confira antes de rodar.
+A chave que assina também está em <https://xotvs.itmix.com.br/#comecar>, que não passa pelo GitHub: compare as duas.
+
+```sh
+B=https://github.com/charcutaria-xotvs/xotvs/releases/latest/download
+curl -fsSLO $B/instalar-xotvs.sh && curl -fsSLO $B/SHA256SUMS && curl -fsSLO $B/SHA256SUMS.sig
+echo 'xotvs ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtRbS/6y2GAdsiYHGFtTusPPsz+9qjz/0WktJegtM2J' > assinante
+ssh-keygen -Y verify -f assinante -I xotvs -n xotvs -s SHA256SUMS.sig < SHA256SUMS \
+  && grep instalar-xotvs.sh SHA256SUMS | sha256sum -c && sh instalar-xotvs.sh
+```
+
+(No macOS, `shasum -a 256 -c` no lugar de `sha256sum -c`.)
 
 **Windows:** baixe e abra o [instalador](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/xotvs-windows-amd64.exe) (não pede administrador;
 instala em `%LOCALAPPDATA%\charcutaria-xotvs` e põe o nó na pasta Inicializar). Por não ser
@@ -222,12 +235,23 @@ Pacotes avulsos: [Linux x86-64](https://github.com/charcutaria-xotvs/xotvs/relea
 No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
 `loginctl enable-linger $USER`); no macOS, o LaunchAgent `com.charcutaria.xotvs`, e a carteira abre pelo
 atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS), assinadas
-em `SHA256SUMS.sig`. O instalador de um comando confere as duas coisas sozinho; para conferir à mão:
+em `SHA256SUMS.sig`. O instalador de um comando confere as duas coisas sozinho. **`.deb`, `.exe` e pacotes avulsos não se
+conferem sozinhos.** Baixe junto os dois arquivos, crie o `assinante` como acima e rode:
 
 ```sh
-echo "xotvs $(sed -n 's/^ASSINANTE=.*:-"\(.*\)"}$/\1/p' instalar-xotvs.sh)" > assinante
 ssh-keygen -Y verify -f assinante -I xotvs -n xotvs -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
 ```
+
+No Windows 10/11, no Prompt de Comando (`cmd`), na pasta dos arquivos. As duas últimas linhas têm de mostrar o mesmo código:
+
+```bat
+echo xotvs ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILtRbS/6y2GAdsiYHGFtTusPPsz+9qjz/0WktJegtM2J> assinante
+ssh-keygen -Y verify -f assinante -I xotvs -n xotvs -s SHA256SUMS.sig < SHA256SUMS
+certutil -hashfile xotvs-windows-amd64.exe SHA256
+findstr windows SHA256SUMS
+```
+
+Pacote mais antigo que o instalado é recusado (Linux e macOS); para voltar de propósito, `XOTVS_VOLTAR=1`.
 
 O `.exe` do Windows não tem certificado comercial, então o aviso do SmartScreen continua. Os
 instaladores entram na rede comunidade.
@@ -275,8 +299,11 @@ sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
 sh testes/cenario_cruzado.sh    # quatro carteiras usam tudo umas com as outras, com saldos exatos (docs/TESTE-CRUZADO.md)
-sh testes/cenario_tela.sh       # a tela num navegador (Playwright): contratos entre duas pessoas
-sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa
+sh testes/cenario_tela.sh       # a tela num navegador (Playwright): contratos entre duas pessoas; propostas e sites hostis
+sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa; chave do selo vazada e trocada
+sh testes/cenario_diferencial.sh # o nó e o validador em Python dão o mesmo veredito a milhares de blocos sorteados
+sh testes/cenario_fronteira.sh   # troca de ramo em volta do bloco de ativação, em 60 ordens de chegada
+unshare -Urm sh testes/cenario_queda.sh  # processo morto e disco cheio no meio da gravação
 sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada

@@ -6,7 +6,7 @@
 #   xotvs-linux-<arq>.deb    (Debian/Ubuntu/Mint: sudo apt install ./arquivo.deb; versao do pacote
 #                             <versao>~<rede>, e <versao>+comunidade na rede comunidade)
 #   xotvs-windows-amd64.exe  (instalador NSIS; precisa de makensis)
-#   SHA256SUMS
+#   instalar-xotvs.sh e SHA256SUMS
 # A versao e a rede ficam no arquivo VERSAO dentro de cada pacote.
 # Uso: sh pacotes/empacotar.sh <rede> <pasta-de-saida>
 # advplc de cada alvo: XOTVS_ADVPLC_LINUX_AMD64, XOTVS_ADVPLC_LINUX_ARM64, XOTVS_ADVPLC_DARWIN_AMD64,
@@ -83,4 +83,4 @@ if [ -n "$B" ]; then
 else
     echo "pulado windows-amd64 (sem advplc)"
 fi
-(cd "$SAIDA" && rm -f SHA256SUMS && sha256sum xotvs-* > SHA256SUMS)
+(cd "$SAIDA" && rm -f SHA256SUMS && cp "$RAIZ/instalar-xotvs.sh" . && sha256sum xotvs-* instalar-xotvs.sh > SHA256SUMS)
