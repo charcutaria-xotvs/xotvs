@@ -101,7 +101,8 @@ sh testes/cenario_cruzado.sh
 ```
 
 **Limites:** nada de ataque ou carga na comunidade-1; nela, só leitura e pagamentos comuns. Falha encontrada vai primeiro
-à charcutaria, em particular, e só é publicada depois de corrigida.
+à charcutaria, em particular, e só é publicada depois de corrigida. O canal é o relato privado do GitHub (pede uma conta):
+<https://github.com/charcutaria-xotvs/xotvs/security/advisories/new>.
 
 ## O que entregar
 
