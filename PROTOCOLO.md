@@ -72,6 +72,22 @@ SAIDAS   = valor:endereco ; ...
   Nas redes `local-*`, de laboratório, o `id` também não leva o nome.
 - Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta.
 
+### Assinatura
+
+`PQCSign` e `PQCVerify` são do X-Polio. Para refazê-las em outra linguagem:
+
+```
+bloco(t)   = tamanho de t em bytes (8 bytes, o mais significativo primeiro) + t
+resumo     = SHA3-512("XPolio-PQC-Signature-v1" + byte 0 + bloco("ML-DSA-65+Ed25519") + bloco(mensagem))
+chave_pub  = base64( chave Ed25519 (32 bytes) + chave ML-DSA-65 (1952) )               2648 caracteres
+assinatura = base64( Ed25519(resumo) (64 bytes) + ML-DSA-65(resumo) (3309) )           4500 caracteres
+```
+
+- `mensagem` é o texto do `id`: 64 dígitos hexadecimais minúsculos, e não os 32 bytes. No selo, é o texto do SHA256 dele.
+- ML-DSA-65 é o da FIPS 204, puro e com contexto vazio. **As duas assinaturas têm de valer.**
+- Base64 comum, com `=`. O último caractere antes de `==` tem 4 bits que sobram, e o nó **não exige que sejam zero**: a mesma assinatura
+  tem mais de um texto válido. Isso não muda o `id` nem quem recebe; muda o hash do bloco, que cobre o texto inteiro.
+
 ### Bloco
 
 ```
