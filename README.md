@@ -274,6 +274,7 @@ sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, r
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
+sh testes/cenario_cruzado.sh    # quatro carteiras usam tudo umas com as outras, com saldos exatos (docs/TESTE-CRUZADO.md)
 sh testes/cenario_tela.sh       # a tela num navegador (Playwright): contratos entre duas pessoas
 sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa
 sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
