@@ -40,7 +40,7 @@ registro, vale o de **menor altura**. O horário está no bloco (`GET /bloco/<al
 - **Prova** que alguém tinha o arquivo, ou o código dele, quando o bloco foi minerado.
 - **Não prova autoria.** Qualquer pessoa pode registrar qualquer código.
 - **A data é aproximada.** É o relógio de quem minerou o bloco; a rede só recusa datas anteriores à do
-  bloco anterior ou mais de 2 horas à frente.
+  bloco anterior ou mais de 10 minutos à frente.
 - **Vale o que a rede vale.** Quem tiver mais da metade da mineração pode reescrever blocos depois do
   último [ponto de controle](PROTOCOLO.md). Espere 6 confirmações.
 - **Não é carimbo do tempo oficial** nem substitui cartório ou ICP-Brasil. O valor como prova depende
