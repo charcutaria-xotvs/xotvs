@@ -66,5 +66,5 @@ consome 1 fatia; e só os tokens mais novos com símbolo repetido recebem o avis
 ## O que este teste não prova
 
 Ele foi escrito por quem escreveu o programa e usa o próprio programa. Pega erros de conta e de regra, mas pode repetir um
-engano de projeto. **Não substitui uma revisão externa**, que continua recomendada antes do bloco 56 000. Também não simula
+engano de projeto. **Não substitui uma revisão externa**, que não foi feita (ver `REVISAO-EXTERNA.md`). Também não simula
 milhares de pessoas nem ataques: veja [`ESTRESSE.md`](ESTRESSE.md).

@@ -5,7 +5,7 @@
 . "$(dirname "$0")/lib.sh"
 
 CA=$(cart gerar alice | kv endereco); CB=$(cart gerar bob | kv endereco); CC=$(cart gerar carol | kv endereco)
-cfg 1 true "$CA"
+cfg 1 true "$CA"; sed -i 's/"minerar"/"ocultar_privados":true,"minerar"/' "$TMP/no1.json"   # sem isso, /peers nao abre a outros sites
 python3 - "$TMP/no1.json" <<'PY'
 import json,sys
 p=sys.argv[1]; c=json.load(open(p)); c["indice"]=True

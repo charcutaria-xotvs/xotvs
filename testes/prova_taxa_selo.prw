@@ -4,6 +4,8 @@
 // Regras da taxa e do selo. Rodado por cenario_selo.sh: precisa das chaves "selo" e "ladrao",
 // XOTVS_SELO = endereco de "selo" e XOTVS_CONDICOES=3.
 User Function ProvaTaxaSelo()
+    Local aP := Nil
+    Local aX := Nil
     Local nF := 0
     Local cA := ""
     Local cB := Replicate("b", 64)
@@ -43,6 +45,16 @@ User Function ProvaTaxaSelo()
     b2 := Sobre(a1, { U_XoCoinbase(2, cB) })
     cSelo := U_XoSeloFaz(2, U_XoBlocoHash(b2), "selo")
     nF += U_XoChk(U_XoSela(U_XoSeloFaz(2, U_XoBlocoHash(b2), "ladrao")) == "selo", "selo de outra chave recusado")
+    // cada parte do selo estragada sozinha
+    aP := StrTokArr2(cSelo, "|", .T.)
+    aX := U_XoSeloLe(cSelo)
+    nF += U_XoChk(aX != Nil .And. aX[1] == 2 .And. aX[2] == U_XoBlocoHash(b2) .And. SeloId(2, "x") == SHA256("selo|local-12|2|x"), "selo bom lido")
+    nF += U_XoChk(U_XoSeloLe("3|" + aP[2] + "|" + aP[3] + "|" + aP[4]) == Nil .And. U_XoSeloLe("x|" + aP[2] + "|" + aP[3] + "|" + aP[4]) == Nil .And. U_XoSeloLe("|" + aP[2] + "|" + aP[3] + "|" + aP[4]) == Nil, "selo com altura trocada")
+    nF += U_XoChk(U_XoSeloLe("2|" + Replicate("0", 64) + "|" + aP[3] + "|" + aP[4]) == Nil .And. U_XoSeloLe("2|x|" + aP[3] + "|" + aP[4]) == Nil, "selo com hash trocado")
+    nF += U_XoChk(U_XoSeloLe("2|" + aP[2] + "|" + U_XoChavePub("ladrao") + "|" + aP[4]) == Nil .And. U_XoSeloLe("2|" + aP[2] + "|" + aP[3] + "|" + Replicate("A", 4500)) == Nil, "selo com chave ou assinatura trocada")
+    nF += U_XoChk(U_XoSeloLe(cSelo + "|") == Nil .And. U_XoSeloLe("2|" + aP[2] + "|" + aP[3]) == Nil .And. U_XoSeloLe("") == Nil .And. U_XoSeloLe(Nil) == Nil .And. U_XoSeloLe(Replicate("|", 9000)) == Nil, "selo com parte a mais, a menos ou vazio")
+    // Assinado de verdade pela chave do selo, mas com altura que nao e numero ou hash que nao e hash.
+    nF += U_XoChk(U_XoSeloLe("2x|" + aP[2] + "|" + aP[3] + "|" + aP[4]) == Nil .And. U_XoSeloLe("2|x|" + aP[3] + "|" + PQCSign("selo", SeloId(2, "x"))) == Nil, "selo assinado com conteudo malformado")
     nF += U_XoChk(U_XoSela(StrTran(cSelo, U_XoBlocoHash(b2), U_XoBlocoHash(a2))) == "selo" .And. U_XoSela("3" + SubStr(cSelo, 2)) == "selo", "selo adulterado recusado")
     nF += U_XoChk(U_XoSela("9|x") == "selo" .And. U_XoSela("") == "selo" .And. U_XoSela(Nil) == "conhecido", "lixo recusado")
     nF += U_XoChk(U_XoSela(cSelo) == "orfao" .And. U_XoTopo()[2] == U_XoBlocoHash(a3), "selo de bloco que falta: espera o bloco")

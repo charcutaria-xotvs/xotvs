@@ -5,7 +5,7 @@
 #include "tokens.prw"
 #include "indice.prw"
 
-#define XO_VERSAO    "2.3.3"
+#define XO_VERSAO    "2.3.4"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
@@ -21,7 +21,7 @@
 #define XO_LEITURAS  200     // leituras pesadas por IP publico a cada 10 s
 #define XO_POR_HOST  3       // peers no mesmo IP ou nome publico: uma maquina so nao ocupa a lista
 #define XO_ENVIO     4       // segundos entre repasses de txs
-#define XO_JOBS      300     // envios de bloco a cada 10 s; o X-Polio encerra o no ao passar de 1000 jobs
+#define XO_JOBS      200     // envios de bloco a cada 10 s; o X-Polio encerra o no ao passar de 1000 jobs
 #define XO_SEM_NOVA  30      // segundos sem bloco novo ate desistir de baixar de um peer
 #define XO_BAIXA     600     // teto de segundos de um download
 #define XO_SONDAS    8       // peers novos sondados por minuto (cada sonda e um job a parte)
@@ -177,14 +177,14 @@ User Function XoRBloco(oParam)
     If Limitado(IpPublico(oParam), Peso(oParam["BLOCO"]))
         Return Recusa("limite")
     EndIf
-Return Enfileira("bloco", oParam["BLOCO"], oParam["ORIGEM"])
+Return Recebe("bloco", oParam["BLOCO"], oParam["ORIGEM"])
 
 @Post("/tx")
 User Function XoRTx(oParam)
     If Limitado(IpPublico(oParam), Peso(oParam["TX"]))
         Return Recusa("limite")
     EndIf
-Return Enfileira("tx", oParam["TX"], oParam["ORIGEM"])
+Return Recebe("tx", oParam["TX"], oParam["ORIGEM"])
 
 // Com "ocultar_privados": true no config, a lista nao revela enderecos de rede interna
 // (no publico com nos internos atras dele).
@@ -201,6 +201,10 @@ User Function XoRPeers(oParam)
         EndIf
     Next
     jRet["peers"] := Junta(aVer)
+    // Lista com enderecos internos: outro site nao le.
+    If oCfg == Nil .Or. oCfg["ocultar_privados"] != .T.
+        Return jRet
+    EndIf
 Return Aberta(jRet)
 
 // O peer anunciado entra na fila; o job confere se responde e e da mesma rede.
@@ -212,7 +216,7 @@ User Function XoRNovoPeer(oParam)
     If !U_XoPeerOk(oParam["PEER"]) .Or. !U_XoAprende(Origem(oParam), oParam["PEER"])
         Return Recusa("peer")
     EndIf
-Return Enfileira("peer", oParam["PEER"], "")
+Return Recebe("peer", oParam["PEER"], "")
 
 @Get("/utxos/{endereco}")
 User Function XoRUtxos(oParam)
@@ -273,7 +277,7 @@ User Function XoRPedeTorneira(oParam)
     If PedidosHoje() >= oT["por_dia"]
         Return Recusa("esgotada")
     EndIf
-    jRet := Enfileira("torneira", cEnd, "")
+    jRet := Recebe("torneira", cEnd, "")
     If jRet["ok"] != .T.
         Return jRet
     EndIf
@@ -1069,6 +1073,26 @@ Static Function Recusa(cErro)
     jRet["ok"] := .F.
     jRet["erro"] := cErro
 Return jRet
+
+// .T. se quem pede e uma pagina que nao e a deste no. Sem isto, qualquer site aberto no navegador encheria a
+// fila de um no em 127.0.0.1 ou o faria sondar a rede interna. So navegador manda estes cabecalhos; o Origin
+// sozinho vem de pagina http, inclusive a de um nome apontado para ca.
+Static Function DeSite()
+    Local oH := oRest:getHeaderRequest()
+    If !(ValType(oH) $ "JO")
+        Return .F.
+    EndIf
+    If ValType(oH["Sec-Fetch-Site"]) == "C"
+        Return oH["Sec-Fetch-Site"] != "same-origin"
+    EndIf
+Return ValType(oH["Origin"]) == "C"
+
+// Entrada das rotas de envio.
+Static Function Recebe(cTipo, cTexto, cOrigem)
+    If DeSite()
+        Return Recusa("site")
+    EndIf
+Return Enfileira(cTipo, cTexto, cOrigem)
 
 // Fila cheia devolve "ocupado": quem enviou tenta de novo depois.
 Static Function Enfileira(cTipo, cTexto, cOrigem)

@@ -1,5 +1,10 @@
 # Roteiro da revisão externa da XOTVS
 
+> **Situação em 26 de dezembro de 2026:** a charcutaria decidiu não contratar revisão externa. A conferência antes do bloco 56 000
+> é a dela mesma, com ferramentas automáticas e modelos de linguagem, e o resultado será publicado em `docs/`. **Nenhuma pessoa
+> independente revisou a XOTVS.** O roteiro continua valendo para quem quiser fazê-lo por conta própria; falhas vão pelo canal
+> privado indicado abaixo.
+
 ## O que está em jogo
 
 No bloco **56 000** (previsto para 19 a 23 de janeiro de 2027) a rede comunidade-1 passa a cobrar taxa e a aceitar
@@ -119,34 +124,6 @@ sh testes/cenario_cruzado.sh
 | Alta | trava a rede ou prende moedas de alguém | corrige antes do bloco 56 000 |
 | Média | atrapalha um nó ou um usuário | corrige na versão seguinte |
 | Baixa | melhoria | entra na lista |
-
-## Quem procurar
-
-- Uma pessoa com experiência em **redes do tipo Bitcoin** (saídas não gastas, consenso, troca de ramo).
-- Uma pessoa de **criptografia aplicada** para as perguntas 6 a 10 e 16 a 18. Pode ser a mesma.
-- Pode usar ferramentas automáticas, desde que confira e assine embaixo de cada resposta.
-- Peça um relatório público anterior e pergunte se já revisou validação de blocos, e não só contratos do Ethereum: são
-  trabalhos diferentes.
-
-Estimativa, a confirmar com quem for contratado: 5 a 8 dias de trabalho para as ordens 1 e 2, e 10 a 15 para tudo.
-
-## Prazos
-
-| Até | O quê |
-|---|---|
-| 2 de janeiro | revisão combinada e iniciada, pelas ordens 1 e 2 |
-| 10 de janeiro | falhas críticas e altas comunicadas; **decisão de ativar ou adiar** |
-| 15 de janeiro | correções publicadas e todos os nós atualizados |
-| 19 a 23 de janeiro | bloco 56 000 |
-
-Adiar exige uma versão nova instalada em **todos** os nós antes do bloco 56 000. Por isso a decisão não pode passar do dia 10.
-
-## Mensagem para convidar
-
-> Procuro alguém para revisar, de forma independente, uma criptomoeda pequena do tipo Bitcoin (saídas não gastas, prova de esforço,
-> assinatura ML-DSA-65 com Ed25519), de código aberto. São cerca de 1 500 linhas de regras de validação e uma especificação. O
-> trabalho principal é escrever um validador só pela especificação e comparar com o nó. A decisão que depende disso é no dia 10 de
-> janeiro. Você já revisou validação de blocos? Pode mandar um relatório público anterior, a sua disponibilidade e o preço?
 
 ## Anexo: o que já foi verificado
 

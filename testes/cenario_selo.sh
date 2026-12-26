@@ -6,6 +6,7 @@ export XOTVS_BITS=16 XOTVS_CICLO=2 XOTVS_CONDICOES=3
 ana=$(cart gerar ana | kv endereco); bob=$(cart gerar bob | kv endereco); selo=$(cart gerar selo | kv endereco); cart gerar ladrao > /dev/null
 MAU=$(printf 'ee%.0s' $(seq 32))
 (cd "$RAIZ/testes" && XOTVS_BITS=12 XOTVS_SELO=$selo advplc run prova_taxa_selo.prw --db-path "$TMP/p.db" 2>&1) || falha "regras"
+(cd "$RAIZ/testes" && XOTVS_BITS=12 XOTVS_SELO=$selo advplc run prova_alcance_selo.prw --db-path "$TMP/alcance.db" 2>&1) || falha "alcance da chave roubada"
 # chave do selo vazada e trocada, no mesmo banco
 nova=$(cart gerar nova | kv endereco)
 for f in "1 $selo" "2 $nova"; do

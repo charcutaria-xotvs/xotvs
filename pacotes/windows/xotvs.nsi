@@ -18,6 +18,13 @@ BrandingText "charcutaria XOTVS ${VERSAO} (rede ${REDE})"
 
 Section "XOTVS"
   InitPluginsDir
+  File "/oname=$PLUGINSDIR\conferir.ps1" "${FONTE}\conferir.ps1"
+  File "/oname=$PLUGINSDIR\VERSAO" "${FONTE}\VERSAO"
+  nsExec::Exec '${PS} -File "$PLUGINSDIR\conferir.ps1" "$PLUGINSDIR\VERSAO" "$INSTDIR\VERSAO"'
+  Pop $0
+  StrCmp $0 3 0 +3
+    MessageBox MB_ICONSTOP "Este instalador e mais antigo que a XOTVS ja instalada; nada foi mudado."
+    Abort
   File "/oname=$PLUGINSDIR\parar.ps1" "${FONTE}\parar.ps1"
   nsExec::Exec '${PS} -File "$PLUGINSDIR\parar.ps1" "$INSTDIR"'
   SetOutPath "$INSTDIR"

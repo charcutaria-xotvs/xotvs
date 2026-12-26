@@ -10,7 +10,7 @@ A chave assina blocos para que não se desfaçam. Ela não gasta moedas de ningu
 |---|---|---|
 | O nó que sela parou | a rede segue; os blocos novos ficam só com a regra dos 100 blocos | religar; ele volta a selar sozinho |
 | A chave se perdeu | igual ao anterior, até trocar a chave | restaurar a cópia; sem cópia, trocar a chave |
-| A chave vazou ✔ | quem a tem pode escolher entre ramos válidos ainda não selados | **trocar a chave já** |
+| A chave vazou ✔ | quem a tem pode trocar os blocos que vieram **depois do último selo** de cada nó; antes dele, não. Com o nó que sela ligado, são poucos blocos; parado, todos desde que parou | **trocar a chave já** |
 | Dois selos em ramos diferentes ✔ | cada nó fica com o primeiro que recebeu e recusa o outro; a rede se divide | tratar como chave vazada |
 
 ### Trocar a chave ✔ (`cenario_selo.sh`)
@@ -18,7 +18,8 @@ A chave assina blocos para que não se desfaçam. Ela não gasta moedas de ningu
 1. Avisar todo mundo: esperar 100 confirmações até segunda ordem.
 2. Criar a chave nova numa máquina que não seja a que vazou, com senha nova, e guardar uma cópia cifrada fora dela.
 3. Escolher o ramo certo. Regra: o que os nós da charcutaria tinham **antes** do primeiro selo estranho.
-4. Publicar uma versão com o endereço novo em `XO_COM_SELO` e, se der, um ponto de controle recente do ramo certo.
+4. Publicar uma versão com o endereço novo em `XO_COM_SELO` e um ponto de controle recente do ramo certo.
+   O ponto de controle importa: ao descartar o selo velho, o nó fica sem bloco final até chegar o primeiro selo novo.
 5. Instalar em todos os nós. Ao subir, cada um descarta o selo da chave velha e segue o ramo que a chave nova selar, sem apagar o banco.
 6. Contar em público o que houve, com os blocos afetados.
 

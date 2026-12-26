@@ -251,7 +251,8 @@ certutil -hashfile xotvs-windows-amd64.exe SHA256
 findstr windows SHA256SUMS
 ```
 
-Pacote mais antigo que o instalado é recusado (Linux e macOS); para voltar de propósito, `XOTVS_VOLTAR=1`.
+Pacote mais antigo que o instalado é recusado; para voltar de propósito, `XOTVS_VOLTAR=1`. Quem recusa é o próprio pacote, então isso não
+vale para os feitos antes da regra: até a 2.3.2 no Linux e no macOS, até a 2.3.3 no Windows. No `.deb`, quem avisa é o `apt`, que pede confirmação.
 
 O `.exe` do Windows não tem certificado comercial, então o aviso do SmartScreen continua. Os
 instaladores entram na rede comunidade.
@@ -302,6 +303,8 @@ sh testes/cenario_cruzado.sh    # quatro carteiras usam tudo umas com as outras,
 sh testes/cenario_tela.sh       # a tela num navegador (Playwright): contratos entre duas pessoas; propostas e sites hostis
 sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa; chave do selo vazada e trocada
 sh testes/cenario_diferencial.sh # o nó e o validador em Python dão o mesmo veredito a milhares de blocos sorteados
+sh testes/cenario_exposicao.sh   # site aberto no navegador contra o nó, 64 vizinhos lentos (Playwright)
+sh testes/cenario_rede_lenta.sh  # 12 nós com ~400 ms de ida e volta e 1% de perda, um deles morto à força (precisa de unshare e tc)
 sh testes/cenario_fronteira.sh   # troca de ramo em volta do bloco de ativação, em 60 ordens de chegada
 unshare -Urm sh testes/cenario_queda.sh  # processo morto e disco cheio no meio da gravação
 sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
@@ -324,5 +327,5 @@ Software novo e pequeno, sem auditoria externa. Não guarde nele nada que você 
 perder. A mineração ainda é pequena: quem alugar mais poder de cálculo que ela pode desfazer os últimos
 minutos de pagamentos. Desde o nó 2.3.1, um bloco selado (veja `selado` em `/status` e Selo em
 [PROTOCOLO.md](PROTOCOLO.md)) não se desfaz; para valores maiores, espere o selo passar do bloco do
-pagamento. Falhas: abra uma issue marcada como `seguranca` sem detalhes de exploração e
-espere o contato pelo mesmo canal.
+pagamento. Falhas: avise em particular pelo
+[relato privado do GitHub](https://github.com/charcutaria-xotvs/xotvs/security/advisories/new), não por issue pública.

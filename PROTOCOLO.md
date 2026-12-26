@@ -294,7 +294,8 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `GET /` | explorador |
 
 As respostas JSON dos `GET` levam `Access-Control-Allow-Origin: *`: são dados públicos, e qualquer
-site pode lê-los. Os `POST` não levam. O índice e os tokens são serviços do nó, fora do consenso.
+site pode lê-los. A exceção é `/peers` num nó que mostra vizinhos da rede interna. Os `POST` só valem de programas ou da página do
+próprio nó: vindos de outro site no navegador, são recusados (`site`). O índice e os tokens são serviços do nó, fora do consenso.
 
 A cada minuto cada nó confere seus peers (esquece quem falha 30 vezes seguidas ou é de outra
 rede), anuncia o próprio endereço, aprende os peers dos peers (até 64) e baixa a cadeia do
