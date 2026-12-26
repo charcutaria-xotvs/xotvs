@@ -402,7 +402,7 @@ sh testes/cenario_diferencial.sh # o nó e um validador em Python dão o mesmo v
 sh testes/cenario_exposicao.sh   # site aberto no navegador contra o nó, 64 vizinhos lentos (Playwright)
 sh testes/cenario_tela.sh        # carteira no navegador: contratos entre duas pessoas; propostas e sites hostis (Playwright)
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
-sh testes/cenario_ativacao.sh    # contratos e taxa começam no bloco marcado, não antes
+sh testes/cenario_ativacao.sh    # nó que não atualizou se separa na ativação e volta ao atualizar (precisa de XOTVS_ANTIGO)
 sh testes/cenario_fronteira.sh   # troca de ramo em volta do bloco de ativação, em 60 ordens de chegada
 # falhas e carga
 unshare -Urm sh testes/cenario_queda.sh  # processo morto e disco cheio no meio da gravação
