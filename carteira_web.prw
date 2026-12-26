@@ -65,6 +65,10 @@ User Function XoWEstado(oParam)
     jRet["rede"] := oSt["rede"]
     jRet["altura"] := oSt["altura"]
     jRet["taxa"] := U_XoCartTaxa(oSt) * (XO_TAM_ENT + 3 * XO_TAM_SAI)
+    jRet["condicoes"] := 0
+    If ValType(oSt["condicoes"]) == "N"
+        jRet["condicoes"] := oSt["condicoes"]
+    EndIf
     jRet["saldo"] := 0
     jRet["confirmado"] := 0
     If !Empty(cEnd)
@@ -141,9 +145,6 @@ Return Enviado(U_XoCartEnvia(GetEnv("XOTVS_NO"), Chave(), oParam["HASH"], "1"))
 User Function XoWTokens(oParam)
     Local jRet := JsonObject():New()
     Local aR := Nil
-    Local aL := {}
-    Local jT := Nil
-    Local nI := Nil
     If !Autorizado()
         Return Negado()
     EndIf
@@ -154,17 +155,8 @@ User Function XoWTokens(oParam)
     If !Empty(aR[1])
         Return Erro(aR[1])
     EndIf
-    For nI := 1 To Len(aR[2])
-        jT := JsonObject():New()
-        jT["id"] := aR[2][nI][1]
-        jT["simbolo"] := aR[2][nI][2]
-        jT["casas"] := aR[2][nI][3]
-        jT["quantidade"] := Num(aR[2][nI][4])
-        jT["repetido"] := aR[2][nI][5]
-        aAdd(aL, jT)
-    Next
     jRet["ok"] := .T.
-    jRet["tokens"] := aL
+    jRet["tokens"] := ListaTokens(aR[2])
 Return jRet
 
 // "op": emitir (simbolo, casas), transferir (id, destino) ou queimar (id); "quantidade" e "casas"
@@ -198,6 +190,146 @@ User Function XoWToken(oParam)
     EndIf
 Return Enviado(U_XoCartToken(cNo, Chave(), XO_TOK_QUEIMAR, cQtd, oParam["ID"], ""))
 
+// Contratos guardados nesta maquina, com o que cada um tem agora.
+@Get("/api/contratos")
+User Function XoWContratos(oParam)
+    Local jRet := JsonObject():New()
+    Local cNo := GetEnv("XOTVS_NO")
+    Local aC := Nil
+    Local aL := {}
+    Local aU := Nil
+    Local jC := Nil
+    Local nI := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    aC := U_XoCartContratos(GetEnv("XOTVS_CARTEIRA"))
+    For nI := 1 To Len(aC)
+        aU := U_XoCartUtxos(cNo, U_XoDono(aC[nI][1]))
+        If aU == Nil
+            Return Erro("no_indisponivel")
+        EndIf
+        jC := JsonObject():New()
+        jC["condicao"] := aC[nI][1]
+        jC["segredo"] := aC[nI][2]
+        jC["nome"] := aC[nI][3]
+        jC["endereco"] := U_XoDono(aC[nI][1])
+        jC["saldo"] := U_XoCartSoma(aU)
+        jC["tokens"] := ListaTokens(U_XoCartTokens(cNo, jC["endereco"])[2])
+        aAdd(aL, jC)
+    Next
+    jRet["ok"] := .T.
+    jRet["contratos"] := aL
+Return jRet
+
+// Guarda um contrato (novo ou recebido de alguem). So depois da ativacao: antes, moeda enviada ficaria presa.
+@Post("/api/contrato")
+User Function XoWContrato(oParam)
+    Local jRet := JsonObject():New()
+    Local cErro := ""
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    cErro := U_XoCartCondErro(U_XoCartStatus(GetEnv("XOTVS_NO")), oParam["CONDICAO"])
+    If Empty(cErro)
+        cErro := U_XoCartGuarda(GetEnv("XOTVS_CARTEIRA"), oParam["CONDICAO"], oParam["SEGREDO"], oParam["NOME"])
+    EndIf
+    If !Empty(cErro)
+        Return Erro(cErro)
+    EndIf
+    jRet["ok"] := .T.
+    jRet["endereco"] := U_XoDono(oParam["CONDICAO"])
+Return jRet
+
+@Post("/api/propor")
+User Function XoWPropor(oParam)
+    Local jRet := JsonObject():New()
+    Local aR := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    aR := U_XoCartPropoe(GetEnv("XOTVS_NO"), oParam["CONDICAO"], oParam["DESTINO"], oParam["VALOR"], oParam["ID"], oParam["QUANTIDADE"])
+    If !Empty(aR[1])
+        Return Erro(aR[1])
+    EndIf
+    jRet["ok"] := .T.
+    jRet["proposta"] := aR[2]
+Return jRet
+
+// O que a proposta paga e quem ja assinou. "confere" volta em /api/assinar: so se assina o que foi mostrado.
+@Post("/api/proposta")
+User Function XoWProposta(oParam)
+    Local jRet := JsonObject():New()
+    Local cNo := GetEnv("XOTVS_NO")
+    Local aProp := Nil
+    Local cProva := ""
+    Local cPaga := ""
+    Local aAss := Nil
+    Local aLista := {}
+    Local jT := Nil
+    Local nI := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    aProp := U_XoCartProposta(cNo, oParam["PROPOSTA"])
+    If !Empty(aProp[1])
+        Return Erro(aProp[1])
+    EndIf
+    For nI := 1 To Len(aProp[2][TX_SAI])
+        If nI > 1
+            cPaga += ","
+        EndIf
+        cPaga += aProp[2][TX_SAI][nI][S_END] + ":" + Num(aProp[2][TX_SAI][nI][S_VALOR])
+    Next
+    cProva := aProp[2][TX_ENT][1][E_ASS]
+    aAss := U_XoCartAssinaram(cProva)
+    For nI := 1 To Len(aAss)
+        aAdd(aLista, aAss[nI][1])
+    Next
+    jRet["ok"] := .T.
+    jRet["condicao"] := aProp[3]
+    jRet["endereco"] := U_XoDono(aProp[3])
+    jRet["confere"] := aProp[4]
+    jRet["paga"] := cPaga
+    jRet["taxa"] := aProp[5]
+    jRet["assinaram"] := aLista
+    jRet["alternativa"] := Val(Left(cProva, 1))
+    If aProp[6] != Nil
+        jT := JsonObject():New()
+        jT["op"] := { "emitir", "transferir", "queimar" }[Val(aProp[6][K_OP])]
+        jT["quantidade"] := Num(aProp[6][K_QTD])
+        jT["id"] := aProp[6][K_REF]
+        jT["destino"] := aProp[6][K_PARA]
+        jRet["token"] := jT
+        jRet["tokens"] := ListaTokens(U_XoCartTokens(cNo, jRet["endereco"])[2])
+    EndIf
+Return jRet
+
+@Post("/api/assinar")
+User Function XoWAssinar(oParam)
+    Local jRet := JsonObject():New()
+    Local cNo := GetEnv("XOTVS_NO")
+    Local aProp := Nil
+    Local aR := Nil
+    If !Autorizado()
+        Return Negado()
+    EndIf
+    aProp := U_XoCartProposta(cNo, oParam["PROPOSTA"])
+    If !Empty(aProp[1])
+        Return Erro(aProp[1])
+    EndIf
+    If ValType(oParam["CONFERE"]) != "C" .Or. !(oParam["CONFERE"] == aProp[4])
+        Return Erro("confira")
+    EndIf
+    aR := U_XoCartAssina(cNo, GetEnv("XOTVS_CARTEIRA"), aProp, oParam["ALTERNATIVA"], oParam["SEGREDO"])
+    jRet["ok"] := Empty(aR[1])
+    jRet["erro"] := aR[1]
+    jRet["proposta"] := aR[2]
+    jRet["feitas"] := aR[3]
+    jRet["precisa"] := aR[4]
+    jRet["txid"] := aR[5]
+Return jRet
+
 // Pede moedas a torneira do no para o endereco desta carteira.
 @Post("/api/torneira")
 User Function XoWTorneira(oParam)
@@ -218,6 +350,21 @@ User Function XoWTorneira(oParam)
         Return Erro("no_indisponivel")
     EndIf
 Return jRet
+
+Static Function ListaTokens(aT)
+    Local aL := {}
+    Local jT := Nil
+    Local nI := Nil
+    For nI := 1 To Len(aT)
+        jT := JsonObject():New()
+        jT["id"] := aT[nI][1]
+        jT["simbolo"] := aT[nI][2]
+        jT["casas"] := aT[nI][3]
+        jT["quantidade"] := Num(aT[nI][4])
+        jT["repetido"] := aT[nI][5]
+        aAdd(aL, jT)
+    Next
+Return aL
 
 // Token da sessao no cabecalho e, se o navegador mandou Origin, a origem desta carteira.
 Static Function Autorizado()

@@ -1,6 +1,6 @@
 # O que dá para fazer com a rede XOTVS
 
-Nó 2.3.1, dezembro de 2026. A rede é pequena e não teve auditoria externa: use com gente conhecida e
+Nó 2.3.1 e carteira 2.3.2, dezembro de 2026. A rede é pequena e não teve auditoria externa: use com gente conhecida e
 valores pequenos.
 
 ## Já funciona
@@ -20,7 +20,7 @@ valores pequenos.
 
 ## A partir do bloco 56 000 (previsto para 19 a 23 de janeiro de 2027)
 
-Exige nó e carteira 2.3.1. Por enquanto, só na carteira de terminal (README, "Condições").
+Exige nó 2.3.1 ou mais novo. Na carteira do navegador (2.3.2), aba *Contratos*; no terminal, README, "Condições".
 
 | Função | Exemplo de uso | Condição |
 |---|---|---|
@@ -32,7 +32,7 @@ Exige nó e carteira 2.3.1. Por enquanto, só na carteira de terminal (README, "
 | Tokens sob condição | estoque de vales que só sai com duas assinaturas | qualquer uma acima |
 
 Os endereços de uma condição vão em ordem crescente. **Guarde o texto da condição:** sem ele, ninguém gasta as
-moedas. Não pague a um endereço de condição antes do bloco 56 000.
+moedas. A carteira do navegador monta a condição e guarda o texto ao lado da chave. Não pague a um endereço de condição antes do bloco 56 000.
 
 No mesmo bloco começa a taxa, cerca de 0,0075 XOTVS por pagamento, também para tokens e documentos.
 

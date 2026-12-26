@@ -139,6 +139,10 @@ servida não contém o token. Pedidos vindos de outra origem são recusados. Ass
 aberto no navegador não consegue mandar a carteira pagar, nem mesmo apontando o próprio nome
 para 127.0.0.1 (DNS rebinding). Fechar o terminal fecha a carteira.
 
+**Contratos.** A aba *Contratos* cria e usa as condições de gasto (PROTOCOLO.md), que valem a partir do bloco 56 000:
+aprovação em grupo, trava por data, herança e troca com segredo. O texto de cada contrato fica ao lado da chave, em
+`<nome>.contratos.txt`, e precisa entrar na mesma cópia de segurança: sem ele, ninguém gasta as moedas.
+
 **No terminal.** A carteira de terminal é um programa sem estado além das chaves. Consulta um nó
 (`host:porta` ou `https://host`) para saber o saldo e entrega a ele as transações.
 

@@ -103,7 +103,7 @@ sh carteira.sh minha        # pede a senha, abre http://127.0.0.1:18899/#<token 
 
 A página cria a chave (na primeira vez), mostra saldo total e confirmado, o endereço para
 receber (com QR code, que pode já pedir um valor), envia a um ou vários destinos (com uma tela
-de revisão antes), emite e move tokens, registra documentos e pede moedas à torneira do nó. Para enviar, dá para ler o QR de quem recebe pela câmera ou de
+de revisão antes), cria e usa contratos, emite e move tokens, registra documentos e pede moedas à torneira do nó. Para enviar, dá para ler o QR de quem recebe pela câmera ou de
 uma imagem (foto, print): o destino e o valor são preenchidos e o envio ainda passa pela
 revisão. O QR contém só `xotvs:<endereço>` ou `xotvs:<endereço>?valor=<fatias>`
 (1 XOTVS = 100 000 000 fatias); a leitura aceita também o endereço puro. Ela só existe
@@ -156,6 +156,13 @@ de enviar outra transação da mesma carteira.
 Na rede comunidade valem a partir do bloco 56 000 (por volta de 20 a 23 de janeiro de 2027), junto com a taxa; a
 carteira recusa antes disso. **Atualize o nó para a 2.3.1 ou mais nova até lá:** os anteriores se separam da rede.
 O formato está em [`PROTOCOLO.md`](PROTOCOLO.md), seção "Condições de gasto".
+
+**No navegador** (carteira 2.3.2 ou mais nova), aba *Contratos*: escolha o tipo (aprovação em grupo, só depois de uma
+data, herança ou troca com segredo), confira a regra e crie. Mande o texto do contrato a quem participa. Para retirar,
+prepare a proposta, assine e passe o arquivo a quem falta assinar; a última assinatura envia o pagamento. Os contratos
+ficam em `~/.advpp/keys/<nome>.contratos.txt`: **inclua esse arquivo na cópia de segurança da chave**.
+
+No terminal, a proposta é o mesmo arquivo, então uma pessoa pode assinar por lá e outra pelo navegador:
 
 ```sh
 export XOTVS_NO=127.0.0.1:18801 XOTVS_ARQUIVO=proposta.txt
@@ -267,6 +274,7 @@ sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, r
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
+sh testes/cenario_tela.sh       # a tela num navegador (Playwright): contratos entre duas pessoas
 sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa
 sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia

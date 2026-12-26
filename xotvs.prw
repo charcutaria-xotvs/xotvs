@@ -5,7 +5,7 @@
 #include "tokens.prw"
 #include "indice.prw"
 
-#define XO_VERSAO    "2.3.1"
+#define XO_VERSAO    "2.3.2"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
