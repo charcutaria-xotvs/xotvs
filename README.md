@@ -97,8 +97,8 @@ Reinstalar atualiza os programas e mantém carteira e configuração. Desinstala
 
 A carteira roda no seu computador, em `127.0.0.1`, e só enquanto o programa dela estiver aberto.
 
-<sub>Telas reais da versão 2.3.6. A do site é da rede comunidade, em 26/12/2026; as da carteira são de uma rede de teste,
-com moedas sem valor e contratos já ativos.</sub>
+<sub>Telas reais. As da carteira são da versão 2.3.6 numa rede de teste, com moedas sem valor e contratos já ativos; a do site
+é da rede comunidade, em 26/12/2026.</sub>
 
 ## Contratos
 
@@ -111,15 +111,7 @@ carteira nem a charcutaria. Valem a partir do **bloco 56 000**; antes disso a ca
 | **3. Confira a retirada** | **4. Passe a quem falta assinar** |
 | ![Retirada para conferir: de onde sai, quem recebe, quanto volta ao contrato e a taxa](docs/img/contrato_conferir.png) | ![Proposta assinada por 1 de 2, com botões para baixar ou copiar](docs/img/contrato_assinado.png) |
 
-```mermaid
-flowchart LR
-    A[Criar contrato] --> B[Mandar o texto<br/>a quem participa]
-    B --> C[Colocar moedas]
-    C --> D[Propor retirada]
-    D --> E[Cada pessoa<br/>confere e assina]
-    E --> F[A última assinatura<br/>envia o pagamento]
-```
-
+- **Mande o texto do contrato a quem participa.** Cada pessoa confere e assina; a última assinatura envia o pagamento.
 - **Guarde o texto do contrato.** O endereço é só o código dele: sem o texto, ninguém retira as moedas. Ele fica em
   `~/.advpp/keys/<nome>.contratos.txt`; inclua esse arquivo na cópia de segurança.
 - **A regra não muda depois de criada.** Confira os endereços antes: regra impossível de cumprir prende as moedas.
