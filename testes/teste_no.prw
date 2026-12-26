@@ -23,16 +23,16 @@ User Function TesteNo()
     // --- mempool maior que um bloco: o candidato cabe no limite e o no o aceita
     aB := Minera(Candidato(cA))
     U_XoAceitaBloco(U_XoBlocoTexto(aB))
-    For nI := 1 To 8
-        aAdd(aSai, { 600000000, cA })
+    For nI := 1 To 32
+        aAdd(aSai, { 150000000, cA })
     Next
     aAdd(aSai, { 200000000, cA })
     aDiv := U_XoAssina({ { { U_XoTxId(aB[7][1]), 0, "", "" } }, aSai, 0 }, "alice")
     U_XoAceitaTx(U_XoTxTexto(aDiv))
     U_XoAceitaBloco(U_XoBlocoTexto(Minera(Candidato(cA))))
-    For nI := 1 To 8
+    For nI := 1 To 32
         aSai := {}
-        For nJ := 1 To 4000
+        For nJ := 1 To 1000
             aAdd(aSai, { 150000, cA })
         Next
         cTx := U_XoTxTexto(U_XoAssina({ { { U_XoTxId(aDiv), nI - 1, "", "" } }, aSai, 0 }, "alice"))
@@ -47,7 +47,7 @@ User Function TesteNo()
     jRet := Enfileira("tx", Replicate("a", 1500000), "")
     nF += U_XoChk(jRet["ok"] == .F. .And. jRet["erro"] == "tamanho", "tx maior que o candidato recusada")
     TCSqlExec("CREATE TRIGGER trava BEFORE INSERT ON fila BEGIN SELECT RAISE(ABORT, 'x'); END")
-    jRet := Enfileira("tx", "abc", "")
+    jRet := Enfileira("tx", cTx, "")
     nF += U_XoChk(jRet["ok"] == .F. .And. jRet["erro"] == "ocupado", "falha ao gravar na fila avisa quem enviou")
 
     If nF > 0

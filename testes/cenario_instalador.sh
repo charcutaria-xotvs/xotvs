@@ -51,7 +51,9 @@ ss -ltn | grep -q "127.0.0.1:$PORTA " || falha "no instalado nao escuta em 127.0
 ss -ltn | grep -E "(\*|0\.0\.0\.0|\[::\]):$PORTA " && falha "no instalado escuta em todas as interfaces"
 espera 60 "[ \$(curl -s -m 2 http://127.0.0.1:$PORTA/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"altura\"]))') -ge 3 ]" \
     || falha "no instalado nao acompanhou a rede"
-espera 120 "curl -s -m 5 http://127.0.0.1:18801/utxos/$CM | grep -q ':'" || falha "no instalado nao minerou para a carteira"
+# a semente deixa de minerar: com a maquina ocupada, o no instalado (nice 19) nunca ganhava dela
+para_no 1; cfg 1 false "$CS"; sobe_no 1
+espera 120 "curl -s -m 5 http://127.0.0.1:18801/utxos/$CM | grep -qE ':[0-9]+:[0-9]+:'" || falha "no instalado nao minerou para a carteira"
 kill $PID_I; wait $PID_I 2>/dev/null; PID_I=""
 ok "no instalado: so em 127.0.0.1, acompanha a rede e minera para a carteira"
 

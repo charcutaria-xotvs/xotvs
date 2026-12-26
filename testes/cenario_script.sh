@@ -15,6 +15,9 @@ done
 (cd "$TMP/rel" && sha256sum -c --quiet SHA256SUMS) || falha "SHA256SUMS nao confere"
 ok "release com nomes fixos (linux, macos arm64/amd64) e SHA256SUMS"
 
+ssh-keygen -q -t ed25519 -N '' -C '' -f "$TMP/chave"; ssh-keygen -q -t ed25519 -N '' -C '' -f "$TMP/outra"
+export XOTVS_ASSINANTE="$(cat "$TMP/chave.pub")"
+ssh-keygen -q -Y sign -f "$TMP/chave" -n xotvs "$TMP/rel/SHA256SUMS" 2> /dev/null
 printf 'senha-boa-1\nsenha-boa-1\n' > "$TMP/senhas"
 um() { XOTVS_BASE="file://$1" XOTVS_ENTRADA="$TMP/senhas" XOTVS_INST_SEM_SERVICO=1 XOTVS_INST_PEERS=127.0.0.1:18801 \
     sh "$RAIZ/instalar-xotvs.sh" > "$TMP/um.log" 2>&1; }
@@ -23,6 +26,13 @@ um "$TMP/ruim" && falha "aceitou pacote com soma errada"
 grep -qi "soma" "$TMP/um.log" || falha "nao explicou a soma errada: $(tail -2 "$TMP/um.log")"
 [ -e "$D" ] && falha "instalou mesmo com soma errada"
 ok "soma SHA-256 errada: recusa e nao instala nada"
+(cd "$TMP/ruim" && sha256sum xotvs-* > SHA256SUMS)
+um "$TMP/ruim" && falha "aceitou pacote e soma trocados juntos"
+rm "$TMP/ruim/SHA256SUMS.sig"; ssh-keygen -q -Y sign -f "$TMP/outra" -n xotvs "$TMP/ruim/SHA256SUMS" 2> /dev/null
+um "$TMP/ruim" && falha "aceitou assinatura de outra chave"
+grep -q "assinatura nao confere" "$TMP/um.log" && [ ! -e "$D" ] || falha "assinatura errada: $(tail -2 "$TMP/um.log")"
+rm "$TMP/ruim/SHA256SUMS.sig"; um "$TMP/ruim" && falha "aceitou release sem assinatura"
+ok "pacote e soma trocados juntos, assinatura alheia ou ausente: recusa"
 um "$TMP/rel" || falha "instalar-xotvs: $(tail -5 "$TMP/um.log")"
 CM=$(cart endereco minha | kv endereco)
 [ ${#CM} -eq 64 ] && grep -q "$CM" "$D/no.json" || falha "carteira/no nao criados"

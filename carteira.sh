@@ -7,7 +7,7 @@
 set -eu
 cd "$(dirname "$0")"
 [ -x bin/advplc ] && PATH="$PWD/bin:$PATH"   # pacote instalado traz o proprio advplc
-command -v advplc > /dev/null || { echo "advplc (X-Polio >= 6.7.0) nao encontrado no PATH"; exit 1; }
+command -v advplc > /dev/null || { echo "advplc (X-Polio >= 6.8.0) nao encontrado no PATH"; exit 1; }
 NOME=${1:-minha}
 case "$NOME" in *[!a-zA-Z0-9_-]*|"") echo "nome invalido: use letras, numeros, - e _"; exit 1;; esac
 export XOTVS_CARTEIRA="$NOME"

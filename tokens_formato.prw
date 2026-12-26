@@ -80,8 +80,8 @@ User Function XoTokSimbolo(cRef)
     EndIf
 Return { cSimbolo, nCasas }
 
-// Comando de token de uma tx ja validada pelo consenso, ou Nil. O dono e o endereco da chave
-// da primeira entrada. Existencia do token e saldo sao com o indexador (tokens.prw).
+// Comando de token de uma tx ja validada pelo consenso, ou Nil. O dono e o endereco (de chave
+// ou de condicao) da primeira entrada. Existencia do token e saldo sao com o indexador (tokens.prw).
 User Function XoTokComando(aTx)
     Local aLido := Nil
     Local nDado := 0
@@ -114,7 +114,7 @@ User Function XoTokComando(aTx)
         EndIf
         cPara := aTx[TX_SAI][nDado + 1][S_END]
     EndIf
-Return { aLido[K_OP], aLido[K_QTD], aLido[K_REF], U_XoEndereco(aTx[TX_ENT][1][E_CHAVE]), cPara }
+Return { aLido[K_OP], aLido[K_QTD], aLido[K_REF], U_XoDono(aTx[TX_ENT][1][E_CHAVE]), cPara }
 
 Static Function OpOk(cOp)
 Return ValType(cOp) == "C" .And. (cOp == XO_TOK_EMITIR .Or. cOp == XO_TOK_TRANSFERIR .Or. cOp == XO_TOK_QUEIMAR)

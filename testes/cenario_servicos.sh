@@ -76,4 +76,6 @@ for r in circulante total maximo; do
     curl -s -m 5 -D - -o /dev/null $N1/supply/$r | grep -qi '^content-type: text/plain' || falha "/supply/$r deixou de ser texto"
 done
 ok "consultas abertas a outros sites; envios fechados"
+# o Cloudflare reescreve script sem essa marca, e a CSP da pagina bloqueia o que ele poe no lugar
+grep '<script' "$RAIZ/explorador.html" | grep -qv 'data-cfasync="false"' && falha "script do explorador sem data-cfasync"
 echo "CENARIO SERVICOS PASSOU"

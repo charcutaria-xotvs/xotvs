@@ -109,8 +109,7 @@ else
 [Unit]
 Description=No charcutaria XOTVS (rede $REDE)
 After=network-online.target
-StartLimitIntervalSec=600
-StartLimitBurst=5
+StartLimitIntervalSec=0
 
 [Service]
 ExecStart=/bin/sh $D/iniciar-no.sh

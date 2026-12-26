@@ -23,6 +23,6 @@ jobs:
           - **Debian, Ubuntu, Mint:** `sudo apt install ./xotvs-linux-amd64.deb` (ARM64: `xotvs-linux-arm64.deb`) e abra **Carteira XOTVS** no menu.
           - Pacotes avulsos `xotvs-linux-*.tar.gz` e `xotvs-macos-*.tar.gz`: `tar xzf` e `sh xotvs-*/instalar.sh`.
 
-          Confira os arquivos com `SHA256SUMS`. Detalhes no README, seção Instaladores.
+          Confira os arquivos com `SHA256SUMS`, assinado em `SHA256SUMS.sig`. Detalhes no README, seção Instaladores.
           NOTAS
           gh release create "$TAG" -R "$GITHUB_REPOSITORY" --title "XOTVS $TAG (charcutaria OTVS)" --notes-file notas.md

@@ -46,6 +46,15 @@ User Function TesteReorg()
     nF += U_XoChk(Len(U_XoMempool(100)) == 0, "tx do ramo A nao volta (gastava 1A)")
     nF += U_XoChk(U_XoBlocoTexto(U_XoBlocoNaAltura(1)) == U_XoBlocoTexto(a1B), "cadeia ativa refeita")
 
+    // Ramo que nasceu antes do ponto final nao assume, mesmo com mais esforco.
+    TCSqlExec("INSERT INTO config (chave, valor) VALUES ('final', '1')")
+    a1 := Sobre(a2A, { U_XoCoinbase(3, cA) })
+    U_XoAceitaBloco(U_XoBlocoTexto(a1))
+    nF += U_XoChk(U_XoAceitaBloco(U_XoBlocoTexto(Sobre(a1, { U_XoCoinbase(4, cA) }))) == "finalizado", "ramo mais forte abaixo do final recusado")
+    nF += U_XoChk(U_XoTopo()[2] == U_XoBlocoHash(a3B) .And. Soma(U_XoUtxosDe(cB)) == 15000000000, "cadeia e saldos intactos")
+    TCSqlExec("DELETE FROM config WHERE chave = 'final'")
+    TCSqlExec("DELETE FROM blocos WHERE altura = 4")
+
     // Caso 3: ramo C invalido (tx adulterada em 3C) com mais esforco nao assume.
     aRuim := U_XoAssina({ { { U_XoTxId(a1B[7][1]), 0, "", "" } }, { { 5000000000, cA } }, 0 }, "bob")
     aRuim[2] := { { 4999999999, cA }, { 1, cB } }

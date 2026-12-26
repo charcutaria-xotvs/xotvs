@@ -13,8 +13,8 @@ divergir deste documento, o documento vale.
   qualquer transação e é ignorada pelo indexador.
 - Vale o ramo ativo. Numa reorganização, o indexador desfaz o que saiu da cadeia. Trate como
   firme com 6 confirmações, como em qualquer pagamento.
-- **O símbolo não identifica um token**: qualquer um pode emitir outro com o mesmo símbolo.
-  Confira sempre o id.
+- **O símbolo não identifica um token**: qualquer um pode emitir outro com o mesmo símbolo. A carteira e o
+  explorador avisam quando outro token já o usava; quem identifica é o id.
 
 ## Saldo
 

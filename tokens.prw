@@ -26,23 +26,14 @@ Return Numero("SELECT COALESCE(MAX(altura), -1) AS N FROM tok_blocos")
 // ai nada muda e a proxima chamada tenta de novo. Os blocos sao lidos antes da transacao: ler e
 // lento, e a trava de escrita do banco barraria os pedidos que chegam as rotas.
 User Function XoTokIndexa(nMax)
-    Local nComum := AlturaComum()
+    Local nComum := AlturaComum("tok_blocos")
     Local lDesfaz := nComum < U_XoTokAltura()
-    Local aT := U_XoBlocosDesde(nComum + 1, nMax)
-    Local aLidos := {}
-    Local nBytes := 0
+    Local aLidos := LeLote(nComum + 1, nMax, {|aB| LeBloco(aB) })
     Local lOk := .T.
     Local nI := Nil
-    If !lDesfaz .And. Len(aT) == 0
+    If !lDesfaz .And. Len(aLidos) == 0
         Return 0
     EndIf
-    For nI := 1 To Len(aT)
-        If nBytes >= XO_TOK_LOTE
-            Exit
-        EndIf
-        nBytes += Len(aT[nI])
-        aAdd(aLidos, LeBloco(U_XoBlocoDeTexto(aT[nI])))
-    Next
     If !Grava("BEGIN IMMEDIATE")
         Return 0
     EndIf
@@ -72,7 +63,8 @@ User Function XoTokSaldo(cToken, cEnd)
     EndIf
 Return Val(cValToChar(aR[1]["N"]))
 
-// { { cToken, cSimbolo, nCasas, nQuantidade }, ... } com saldo positivo, por id.
+// { { cToken, cSimbolo, nCasas, nQuantidade, lRepetido }, ... } com saldo positivo, por id. Simbolo nao
+// e unico: lRepetido avisa que outro token o usou antes.
 User Function XoTokSaldosDe(cEnd)
     Local aR := Nil
     Local aS := {}
@@ -81,11 +73,11 @@ User Function XoTokSaldosDe(cEnd)
     If ValType(cEnd) != "C" .Or. !EhHex64(cEnd)
         Return {}
     EndIf
-    aR := TCSqlQuery("SELECT id AS I, simbolo AS S, casas AS C FROM tokens WHERE id IN (SELECT token FROM tok_mov WHERE para = '" + cEnd + "') ORDER BY id")
+    aR := TCSqlQuery("SELECT id AS I, simbolo AS S, casas AS C, EXISTS (SELECT 1 FROM tokens v WHERE v.simbolo = tokens.simbolo AND v.rowid < tokens.rowid) AS R FROM tokens WHERE id IN (SELECT token FROM tok_mov WHERE para = '" + cEnd + "') ORDER BY id")
     For nI := 1 To Len(aR)
         nQtd := U_XoTokSaldo(aR[nI]["I"], cEnd)
         If nQtd > 0
-            aAdd(aS, { aR[nI]["I"], cValToChar(aR[nI]["S"]), Val(cValToChar(aR[nI]["C"])), nQtd })
+            aAdd(aS, { aR[nI]["I"], cValToChar(aR[nI]["S"]), Val(cValToChar(aR[nI]["C"])), nQtd, Val(cValToChar(aR[nI]["R"])) == 1 })
         EndIf
     Next
 Return aS
@@ -109,9 +101,24 @@ Static Function Ultimo(cLado, cToken, cEnd)
 Return "SELECT * FROM (SELECT altura, pos, saldo_" + cLado + " AS N FROM tok_mov WHERE " + cLado + " = '" + cEnd + ;
     "' AND token = '" + cToken + "' ORDER BY altura DESC, pos DESC LIMIT 1)"
 
-// Maior altura em que o bloco indexado ainda e o da cadeia ativa, ou -1.
-Static Function AlturaComum()
-    Local aR := TCSqlQuery("SELECT t.altura AS A FROM tok_blocos t JOIN cadeia c ON c.altura = t.altura AND c.hash = t.hash ORDER BY t.altura DESC LIMIT 1")
+// O que bLe tira de cada bloco ativo a partir de nAltura: ate nMax blocos ou XO_TOK_LOTE bytes.
+Static Function LeLote(nAltura, nMax, bLe)
+    Local aT := U_XoBlocosDesde(nAltura, nMax)
+    Local aLidos := {}
+    Local nBytes := 0
+    Local nI := Nil
+    For nI := 1 To Len(aT)
+        If nBytes >= XO_TOK_LOTE
+            Exit
+        EndIf
+        nBytes += Len(aT[nI])
+        aAdd(aLidos, Eval(bLe, U_XoBlocoDeTexto(aT[nI])))
+    Next
+Return aLidos
+
+// Maior altura em que o bloco indexado em cTabela ainda e o da cadeia ativa, ou -1.
+Static Function AlturaComum(cTabela)
+    Local aR := TCSqlQuery("SELECT t.altura AS A FROM " + cTabela + " t JOIN cadeia c ON c.altura = t.altura AND c.hash = t.hash ORDER BY t.altura DESC LIMIT 1")
     If Len(aR) == 0
         Return -1
     EndIf

@@ -18,7 +18,7 @@ barbante no peito, as pontas amarradas da tripa como orelhas e fatias de salame 
 > de teste `teste-1` terminou no lançamento. Para entrar sem complicação: no Linux e no macOS,
 > `curl -fsSL https://raw.githubusercontent.com/charcutaria-xotvs/xotvs/main/instalar-xotvs.sh | sh`; no Windows, o
 > [instalador](#instaladores); ou, à mão: instale o `advplc`
-> (X-Polio ≥ 6.7.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
+> (X-Polio ≥ 6.8.0), abra a carteira com `sh carteira.sh` (ela cria a chave e pede moedas à
 > torneira do nó público, para começar sem minerar) e, se quiser minerar, copie `no.exemplo.json` com o seu endereço em
 > `endereco_minerador` e rode `sh instalar.sh meu-no.json` (passo a passo em
 > [Carteira](#carteira) e [Nó](#nó)).
@@ -31,11 +31,11 @@ dificuldade reajustada a cada 30 blocos e nós que conversam por HTTP/JSON.
 
 **Estado:** rede comunidade `comunidade-1` no ar desde 2026-12-13, com gênese sobre o bloco
 980 050 do Bitcoin (ver [`docs/LANCAMENTO.md`](docs/LANCAMENTO.md)); a rede de teste `teste-1`
-(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.2.1, com
+(2026-12-06 a 2026-12-13) terminou no lançamento. Versão atual do nó: 2.2.2, com
 [tokens](#tokens), [registro de documentos](DOCUMENTOS.md), consulta de transações e histórico, tudo
-fora do consenso, e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 13 200). As regras não
-mudaram e a 2.1.1 segue na mesma rede, mas **atualize**: até a 2.2.0, um nó separado dos outros por
-mais de 10 blocos podia não voltar ([testes de estresse](docs/ESTRESSE.md)). Software novo e sem
+fora do consenso, e o primeiro [ponto de controle](PROTOCOLO.md) da rede (bloco 15 200).
+**Atualize para a 2.2.2**: ela corrige falhas de segurança das anteriores, que seguem na mesma rede mas podem ser
+derrubadas ou enganadas por quem fala com elas. Software novo e sem
 auditoria externa: para uso entre amigos, com valores pequenos.
 
 - Repositório: <https://github.com/charcutaria-xotvs/xotvs>
@@ -70,7 +70,7 @@ Supply para agregadores: `GET /supply/circulante`, `/supply/total` e `/supply/ma
 
 ## Requisito
 
-`advplc` (X-Polio ≥ 6.7.0) no `PATH`, Linux com systemd para rodar como serviço. Os testes
+`advplc` (X-Polio ≥ 6.8.0) no `PATH`, Linux com systemd para rodar como serviço. Os testes
 usam `curl` e `python3`.
 
 ## Arquivos
@@ -92,7 +92,6 @@ usam `curl` e `python3`.
 | `instalar.sh` | instala o nó como serviço systemd |
 | `lancamento/` | lançamento da rede comunidade: `lancar.sh`, `genese.prw`, `confere.prw` |
 | `no.exemplo.json` | config de exemplo de um nó |
-| `no1.json`…`no3.json` | três nós locais para laboratório |
 
 ## Carteira
 
@@ -152,6 +151,29 @@ XOTVS_ACAO=queimar XOTVS_ID_TOKEN=<id> XOTVS_QUANTIDADE=500 advplc run carteira.
 O símbolo não é único: confira sempre o id. Espere o bloco (`tokens` mostra o saldo novo) antes
 de enviar outra transação da mesma carteira.
 
+### Condições (multiassinatura, trava e troca)
+
+Desligadas na rede comunidade até o bloco de ativação ser anunciado; a carteira recusa antes disso.
+O formato está em [`PROTOCOLO.md`](PROTOCOLO.md), seção "Condições de gasto".
+
+```sh
+export XOTVS_NO=127.0.0.1:18801 XOTVS_ARQUIVO=proposta.txt
+# 1. endereço da condição (aqui, 2 de 3); pague a ele como a qualquer outro
+XOTVS_ACAO=condicao XOTVS_CARTEIRA=ana XOTVS_CONDICAO="C1=2=0=0=<A>=<B>=<C>" advplc run carteira.prw
+# 2. alguém propõe o pagamento; o arquivo passa de mão em mão
+XOTVS_ACAO=propor XOTVS_CARTEIRA=ana XOTVS_CONDICAO="C1=2=..." XOTVS_DESTINO=<endereço> XOTVS_VALOR=<fatias> advplc run carteira.prw
+# 3. cada um confere o que vai pagar e assina repetindo o código "confere="; a última assinatura envia
+XOTVS_ACAO=assinar XOTVS_CARTEIRA=bia advplc run carteira.prw
+XOTVS_ACAO=assinar XOTVS_CARTEIRA=bia XOTVS_CONFERE=<código> advplc run carteira.prw
+```
+
+- **Guarde o texto da condição.** O endereço é só o hash dela: sem o texto, ninguém gasta as moedas.
+- `XOTVS_ALTERNATIVA` (padrão 1) escolhe a alternativa e `XOTVS_SEGREDO` revela o segredo; valem na
+  primeira assinatura.
+- Segredo: `head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n'`; o hash dele: `printf %s "$SEGREDO" | sha256sum`.
+- Tokens de uma condição saem do mesmo jeito: em `propor`, use `XOTVS_ID_TOKEN` e `XOTVS_QUANTIDADE` no lugar
+  de `XOTVS_VALOR`. A condição precisa ter também 2 fatias de XOTVS.
+
 ### Torneira
 
 O nó público dá 5 XOTVS por endereço por dia (até 20 pedidos por dia no total) a quem quer
@@ -191,7 +213,15 @@ Pacotes avulsos: [Linux x86-64](https://github.com/charcutaria-xotvs/xotvs/relea
 
 No Linux o nó é o serviço systemd de usuário `charcutaria-xotvs` (para rodar mesmo sem login:
 `loginctl enable-linger $USER`); no macOS, o LaunchAgent `com.charcutaria.xotvs`, e a carteira abre pelo
-atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS). Os
+atalho `~/Applications/Carteira XOTVS.command`. Somas SHA-256 em [`SHA256SUMS`](https://github.com/charcutaria-xotvs/xotvs/releases/latest/download/SHA256SUMS), assinadas
+em `SHA256SUMS.sig`. O instalador de um comando confere as duas coisas sozinho; para conferir à mão:
+
+```sh
+echo "xotvs $(sed -n 's/^ASSINANTE=.*:-"\(.*\)"}$/\1/p' instalar-xotvs.sh)" > assinante
+ssh-keygen -Y verify -f assinante -I xotvs -n xotvs -s SHA256SUMS.sig < SHA256SUMS && sha256sum -c --ignore-missing SHA256SUMS
+```
+
+O `.exe` do Windows não tem certificado comercial, então o aviso do SmartScreen continua. Os
 instaladores entram na rede comunidade.
 
 Gerar os pacotes: `sh pacotes/empacotar.sh <rede> <saída>` com o `advplc` de cada alvo em
@@ -236,6 +266,7 @@ sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, r
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
+sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
 sh testes/cenario_tokens.sh      # tokens: rotas, emitir, transferir, queimar, nó sem tokens
@@ -252,5 +283,6 @@ sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (
 ## Segurança
 
 Software novo e pequeno, sem auditoria externa. Não guarde nele nada que você não possa
-perder. Falhas: abra uma issue marcada como `seguranca` sem detalhes de exploração e
+perder. A mineração ainda é pequena: quem alugar mais poder de cálculo que ela pode desfazer pagamentos
+com menos de 100 confirmações; acima disso, os nós que já viram o bloco não voltam atrás. Falhas: abra uma issue marcada como `seguranca` sem detalhes de exploração e
 espere o contato pelo mesmo canal.

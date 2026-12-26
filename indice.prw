@@ -36,28 +36,20 @@ Return Numero("SELECT COALESCE(MAX(altura), -1) AS N FROM idx_blocos")
 // Alcanca a cadeia ativa, como U_XoTokIndexa: desfaz o que saiu dela e aplica ate nMax blocos
 // numa transacao so. Devolve quantos aplicou; 0 tambem se a gravacao falhou (nada muda).
 User Function XoIdxIndexa(nMax)
-    Local nComum := IdxComum()
+    Local nComum := AlturaComum("idx_blocos")
     Local lDesfaz := nComum < U_XoIdxAltura()
-    Local aT := U_XoBlocosDesde(nComum + 1, nMax)
-    Local aLidos := {}
+    Local aLidos := Nil
     Local cAcima := " > " + Num(nComum)
-    Local nBytes := 0
     Local lOk := .T.
     Local nI := Nil
-    If !lDesfaz .And. Len(aT) == 0
+    If !lDesfaz .And. nComum >= U_XoTopo()[1]
         Return 0
     EndIf
     // Conta antes, apaga junto com o lote: so sobra se o job cair no meio.
     If !Grava("INSERT OR REPLACE INTO config (chave, valor) VALUES ('idx_quedas', '" + Num(Quedas() + 1) + "')")
         Return 0
     EndIf
-    For nI := 1 To Len(aT)
-        If nBytes >= XO_TOK_LOTE
-            Exit
-        EndIf
-        nBytes += Len(aT[nI])
-        aAdd(aLidos, IdxLe(U_XoBlocoDeTexto(aT[nI])))
-    Next
+    aLidos := LeLote(nComum + 1, nMax, {|aB| IdxLe(aB) })
     If !Grava("BEGIN IMMEDIATE")
         ZeraQuedas()
         Return 0
@@ -155,14 +147,6 @@ Return Val(cValToChar(aR[1]["V"]))
 
 Static Function ZeraQuedas()
 Return Grava("DELETE FROM config WHERE chave = 'idx_quedas'")
-
-// Maior altura em que o bloco indexado ainda e o da cadeia ativa, ou -1.
-Static Function IdxComum()
-    Local aR := TCSqlQuery("SELECT i.altura AS A FROM idx_blocos i JOIN cadeia c ON c.altura = i.altura AND c.hash = i.hash ORDER BY i.altura DESC LIMIT 1")
-    If Len(aR) == 0
-        Return -1
-    EndIf
-Return Val(cValToChar(aR[1]["A"]))
 
 // { nAltura, cHash, cTimestamp, aTxs, aIds }
 Static Function IdxLe(aB)

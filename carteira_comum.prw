@@ -159,8 +159,6 @@ User Function XoCartManda(cNo, cNome, aFixas)
     Local aU := Nil
     Local aP := Nil
     Local aSai := {}
-    Local aTx := Nil
-    Local oJ := JsonObject():New()
     Local oSt := Nil
     Local cRede := ""
     Local nTotal := 0
@@ -190,7 +188,11 @@ User Function XoCartManda(cNo, cNome, aFixas)
     If Len(aP[2]) > 1
         aAdd(aSai, aP[2][2])
     EndIf
-    aTx := U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede)
+Return U_XoCartPosta(cNo, U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede), cRede)
+
+// Entrega a tx assinada ao no: { codigo_de_erro, txid }.
+User Function XoCartPosta(cNo, aTx, cRede)
+    Local oJ := JsonObject():New()
     If FWHttpPost(U_XoUrl(cNo) + "/tx", '{"tx":"' + U_XoTxTexto(aTx) + '"}', "application/json") != 200
         Return { "no_indisponivel", "" }
     EndIf
@@ -200,7 +202,7 @@ User Function XoCartManda(cNo, cNome, aFixas)
     EndIf
 Return { "", U_XoTxId(aTx, cRede) }
 
-// { "", { { cToken, cSimbolo, nCasas, nQuantidade }, ... } } de cEnd, ou { codigo_de_erro, {} }.
+// { "", { { cToken, cSimbolo, nCasas, nQuantidade, lRepetido }, ... } } de cEnd, ou { codigo_de_erro, {} }.
 User Function XoCartTokens(cNo, cEnd)
     Local oJ := JsonObject():New()
     Local aS := {}
@@ -230,7 +232,7 @@ User Function XoCartTokens(cNo, cEnd)
         If Len(aP) != 4 .Or. !EhNum(aP[3]) .Or. !EhNum(aP[4])
             Return { "no_indisponivel", {} }
         EndIf
-        aAdd(aS, { aP[1], aP[2], Val(aP[3]), Val(aP[4]) })
+        aAdd(aS, { aP[1], aP[2], Val(aP[3]), Val(aP[4]), ValType(oJ["repetidos"]) == "C" .And. aP[1] $ oJ["repetidos"] })
     Next
 Return { "", aS }
 

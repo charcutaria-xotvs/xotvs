@@ -75,11 +75,12 @@ BLOCO     = CABECALHO ~ TX1 ~ TX2 ...
 CABECALHO = altura | anterior | timestamp | dificuldade | raiz_tx | nonce
 ```
 
-- `timestamp` = `AAAAMMDDHHMMSS`, em UTC.
+- `timestamp` = `AAAAMMDDHHMMSS`, em UTC, de uma data e hora que existem (conferido a partir do nó 2.2.2;
+  nenhum bloco anterior viola a regra).
 - `raiz_tx = SHA256(SHA256(TX1);SHA256(TX2);...)` — sobre o texto **completo** de cada tx,
   com chaves e assinaturas: trocar uma assinatura muda o hash do bloco.
 - Mineradores usam como timestamp o relógio (UTC), mas nunca menos que o do bloco anterior.
-- Um nó não aceita bloco com timestamp mais de 2 h à frente do seu relógio (`futuro`);
+- Um nó não aceita bloco com timestamp mais de 10 min à frente (2 h até a 2.2.1) do seu relógio (`futuro`);
   o mesmo bloco pode ser aceito depois.
 - `hash = SHA256(CABECALHO)` — nunca viaja, é sempre recalculado.
 
@@ -125,7 +126,7 @@ O primeiro erro na ordem abaixo é o devolvido.
 | Código | Regra |
 |---|---|
 | `altura` | altura ≠ anterior + 1, ou `anterior` ≠ hash do bloco anterior |
-| `timestamp` | timestamp menor que o do anterior |
+| `timestamp` | timestamp menor que o do anterior, ou data que não existe |
 | `dificuldade` | `bits` ≠ `bits(h)` do reajuste |
 | `esforco` | hash não começa com `bits` bits zero |
 | `tamanho` | mais de 500 txs além da coinbase |
@@ -146,11 +147,53 @@ Assim nenhuma reorganização volta para trás do último ponto. Pontos publicad
 | Rede | Altura | Hash | Desde |
 |---|---|---|---|
 | `comunidade-1` | 13200 | `0000001b6a62b9ee3dfd783856b517445d7570831eb0db44e1b894eb742a27fd` | nó 2.1.1 |
+| `comunidade-1` | 15200 | `000000123fb5690775390bb0c94f643d489beb38764adeac9438a18cfa02ab57` | nó 2.2.2 (substitui o anterior) |
 
 Um ponto é uma decisão de quem publica o código, não dos mineradores: confira o hash num nó seu
 antes de atualizar (`GET /bloco/13200`). Nós anteriores à 2.1.1 seguem na mesma rede, mas sem essa
 proteção. Na rede local a lista vem de
 `XOTVS_CHECKPOINTS` (`altura:hash,altura:hash`).
+
+### Blocos finais
+
+Quando outro nó diz estar num bloco da nossa cadeia, o que está 100 blocos abaixo dele vira **final**: o nó
+recusa (`finalizado`) qualquer ramo que nasça dali para baixo, tenha o esforço que tiver. É decisão de cada
+nó, não regra de validade de bloco, e impede que alguém com mais mineração que a rede refaça pagamentos
+antigos. Um nó sozinho, sem ninguém que confirme, não finaliza nada, para não se trancar no próprio ramo.
+
+O que isso não cobre: os últimos 100 blocos (cerca de 1 h 50 min) e um nó novo, que segue o ramo mais pesado a
+partir do último ponto de controle. Se a rede ficar partida ao meio por mais de 100 blocos, os lados não se
+juntam sozinhos: num deles, pare o nó, apague o banco e sincronize de novo.
+
+## Condições de gasto
+
+**Desligadas na `comunidade-1`** (`XO_COM_COND_ALTURA` = 0) até haver um bloco de ativação anunciado.
+Antes dele, gastar por condição é recusado com `endereco`, como sempre foi. Não envie moedas para o
+endereço de uma condição antes da ativação: elas ficam presas até lá.
+
+Um só mecanismo cobre multiassinatura, trava por altura e troca por segredo. O endereço é o hash da
+condição, com os mesmos 64 caracteres dos outros; quem gasta mostra a condição e cumpre uma alternativa.
+
+```
+CONDICAO    = C1= ALTERNATIVA / ALTERNATIVA ...            (1 a 4)
+ALTERNATIVA = M = altura = segredo = end1 = end2 ...       (1 a 10 endereços, em ordem crescente)
+endereco    = SHA256("condicao|" + CONDICAO)
+PROVA       = N = segredo_revelado = chave_pub assinatura chave_pub assinatura ...
+```
+
+- Na transação, `CONDICAO` ocupa o campo `chave_pub` da entrada e `PROVA`, o da `assinatura`.
+- São precisas M assinaturas do `id`, de chaves dos endereços listados, na ordem da lista.
+- `altura`: menor altura do bloco que pode incluir a transação; `0` = já.
+- `segredo`: SHA-256 do texto de 64 hex que precisa ser revelado; `0` = nenhum.
+- Chave pública (2648) e assinatura (4500) têm tamanho fixo e vêm coladas, sem separador.
+- Erros: `endereco`, `condicao` (formato), `cedo` (altura), `segredo`, `assinatura`.
+- O dono de tokens (TOKENS.md) pode ser o endereço de uma condição.
+
+| Uso | Condição |
+|---|---|
+| 2 de 3 | `C1=2=0=0=A=B=C` |
+| trava até o bloco 50000 | `C1=1=50000=0=A` |
+| troca: B com o segredo, ou A de volta a partir do bloco 50000 | `C1=1=0=HASH=B/1=50000=0=A` |
 
 ## Escolha de cadeia
 
@@ -158,7 +201,7 @@ Vale a cadeia com maior esforço acumulado, respeitados os pontos de controle. E
 a que chegou primeiro.
 
 Um pagamento é tratado como firme com **6 confirmações**: o bloco que o contém e mais 5
-por cima (cerca de 6 minutos). A carteira mostra `confirmado=` (saídas com 6 ou mais) ao
+por cima (cerca de 6 minutos). Para valores maiores, espere **100**: daí em diante o bloco é final (ver Blocos finais). A carteira mostra `confirmado=` (saídas com 6 ou mais) ao
 lado de `saldo=` (todas).
 
 ## Rede entre nós
@@ -167,7 +210,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 
 | Rota | Faz |
 |---|---|
-| `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `peers`, `mempool`, `fila` |
+| `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `condicoes` (altura em que passam a valer; 0 = desligadas), `peers`, `mempool`, `fila` |
 | `GET /blocos?desde=N&bytes=B` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula, somando até B bytes (padrão e teto 16 MB; sempre ao menos um bloco). Menos de 50 não quer dizer fim: só a resposta vazia |
 | `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
 | `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens ou falha ao gravar; `tamanho` para tx acima de 1 MB, política do nó) |
@@ -176,7 +219,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 | `GET /torneira` | `ativa`; se ativa, `valor`, `por_dia`, `hoje`, `saldo` e `endereco` da torneira |
 | `POST /torneira` | `{"endereco": hex}`: paga `valor` no próximo bloco; recusa com `sem_torneira`, `endereco`, `limite` (endereço ou conexão já pediu hoje, dia UTC, ou excesso de escritas) ou `esgotada` (`por_dia` atingido) |
 | `GET /tokens/{id}` | token: `simbolo`, `casas`, `emitido`, `queimado`, `emissor`, `altura`, `txid`, `indexado`; erro `token`. Fora do consenso, ver `TOKENS.md`; nó sem `"tokens": true` responde `sem_tokens` |
-| `GET /tokens/saldo/{endereco}` | `tokens` (`id:simbolo:casas:quantidade`, separados por vírgula) e `indexado` (altura já lida); erros `endereco` e `sem_tokens` |
+| `GET /tokens/saldo/{endereco}` | `tokens` (`id:simbolo:casas:quantidade`, separados por vírgula), `repetidos` (ids cujo símbolo outro token já usava antes) e `indexado` (altura já lida); erros `endereco` e `sem_tokens` |
 | `GET /tx/{id}` | nó com `"indice": true`: `estado` (`confirmada` ou `pendente`), `altura`, `horario`, `confirmacoes`, `entradas` (`txid:indice:valor:endereco`), `saidas` (`valor:endereco`), até 500 de cada, com os totais em `n_entradas` e `n_saidas`, e `indexado`; erros `tx` e `sem_indice` |
 | `GET /historico/{endereco}?antes=altura:pos` | nó com `"indice": true`: `movimentos` (`altura:pos:horario:txid:recebido:gasto`), 50 por vez, do mais novo ao mais antigo; `proximo` é o `antes` da página seguinte, vazio no fim; erros `endereco` (ou `antes` inválido) e `sem_indice` |
 | `GET /supply`, `/supply/circulante`, `/supply/total`, `/supply/maximo` | emissão (os três últimos em texto puro, XOTVS com 8 casas) |
@@ -188,4 +231,17 @@ site pode lê-los. Os `POST` não levam. O índice e os tokens são serviços do
 A cada minuto cada nó confere seus peers (esquece quem falha 30 vezes seguidas ou é de outra
 rede), anuncia o próprio endereço, aprende os peers dos peers (até 64) e baixa a cadeia do
 que tiver mais esforço. Um nó sem endereço público (`"eu": ""`) não se anuncia e acompanha a
-rede só por essa sincronização. A mempool guarda até 5000 txs (`cheia`).
+rede só por essa sincronização. A mempool guarda até 5000 txs; cheia, sai a de menor prioridade, ou a
+nova é recusada (`cheia`). Prioridade = valor gasto x blocos parado / tamanho; é também a ordem de entrada
+no bloco. São escolhas do nó, não do consenso, como o limite de 1000 saídas por tx (`tamanho`).
+
+Como não há taxa, o que limita o lixo é a idade das moedas: os primeiros 250 kB de cada bloco que o nó monta
+são de qualquer transação; daí até 1 MB, só entram as de prioridade 20 000 000 ou mais (1 XOTVS parado por um
+dia numa transação de 7 kB). É regra de quem monta o bloco: blocos de outros nós não são recusados por isso.
+
+As leituras pesadas (`/blocos`, `/utxos`, `/historico`, `/tokens/saldo`) têm limite de 200 por IP público a cada
+10 s (`limite`). Ao falar com vizinhos, o nó não segue redirecionamento, não lê resposta sem fim e não conecta a
+IP de rede interna quando o vizinho se anuncia com nome ou IP público.
+
+O nó pede blocos a um vizinho por vez, primeiro aos do próprio config. Quem anuncia esforço que não entrega
+é marcado e, na quinta vez, esquecido. Entram na lista até 3 endereços públicos por IP ou nome.

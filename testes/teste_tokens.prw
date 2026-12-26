@@ -62,6 +62,11 @@ User Function TesteTokens()
     nF += U_XoChk(U_XoTokInfo(Replicate("ab", 18)) == Nil .And. U_XoTokSaldo(Replicate("ab", 18), cB) == 0, "id inexistente sem efeito")
     nF += U_XoChk(Len(U_XoTokSaldosDe(cA)) == 2 .And. Len(U_XoTokSaldosDe(cC)) == 1 .And. U_XoTokSaldosDe(cC)[1][1] == cTk .And. ;
         U_XoTokSaldosDe(cC)[1][2] == "PRESUNTO" .And. U_XoTokSaldosDe(cC)[1][3] == 2 .And. U_XoTokSaldosDe(cC)[1][4] == 600, "saldos por endereco")
+    TCSqlExec("INSERT INTO tokens (id, simbolo) VALUES ('" + Replicate("cd", 18) + "', 'PRESUNTO')")
+    TCSqlExec("INSERT INTO tok_mov (altura, pos, token, de, para, quantidade, saldo_para) VALUES (4, 99, '" + Replicate("cd", 18) + "', '', '" + cC + "', 5, 5)")
+    nF += U_XoChk(!Acha(U_XoTokSaldosDe(cC), cTk) .And. Acha(U_XoTokSaldosDe(cC), Replicate("cd", 18)), "simbolo repetido marca so o token mais novo")
+    TCSqlExec("DELETE FROM tokens WHERE id = '" + Replicate("cd", 18) + "'")
+    TCSqlExec("DELETE FROM tok_mov WHERE token = '" + Replicate("cd", 18) + "'")
     nF += U_XoChk(U_XoTokIndexa(50) == 0, "sem bloco novo: nada a fazer")
     nF += U_XoChk(U_XoTokSaldo("x' OR '1'='1", cA) == 0 .And. U_XoTokSaldo(cTk, "x' OR '1'='1") == 0 .And. ;
         U_XoTokInfo("x' OR '1'='1") == Nil .And. Len(U_XoTokSaldosDe("x' OR '1'='1")) == 0, "texto hostil nao chega ao SQL")
@@ -208,3 +213,8 @@ Static Function Zera()
     U_XoBancoInicia()
     ZeraTok()
 Return
+
+// Quinto campo (repetido) do token cId na lista de saldos.
+Static Function Acha(aS, cId)
+    Local nI := aScan(aS, {|x| x[1] == cId })
+Return nI > 0 .And. aS[nI][5]

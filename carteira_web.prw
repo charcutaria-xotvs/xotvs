@@ -99,24 +99,6 @@ User Function XoWGerar(oParam)
     jRet["endereco"] := U_XoEndereco(U_XoChavePub(cNome))
 Return jRet
 
-@Post("/api/enviar")
-User Function XoWEnviar(oParam)
-    Local jRet := JsonObject():New()
-    Local aR := Nil
-    If !Autorizado()
-        Return Negado()
-    EndIf
-    If Empty(U_XoChavePub(GetEnv("XOTVS_CARTEIRA")))
-        Return Erro("chave")
-    EndIf
-    aR := U_XoCartEnvia(GetEnv("XOTVS_NO"), GetEnv("XOTVS_CARTEIRA"), oParam["DESTINO"], oParam["VALOR"])
-    If !Empty(aR[1])
-        Return Erro(aR[1])
-    EndIf
-    jRet["ok"] := .T.
-    jRet["txid"] := aR[2]
-Return jRet
-
 // Varios destinos numa transacao: "pagamentos" = "endereco:fatias,...".
 @Post("/api/pagar")
 User Function XoWPagar(oParam)
@@ -177,6 +159,7 @@ User Function XoWTokens(oParam)
         jT["simbolo"] := aR[2][nI][2]
         jT["casas"] := aR[2][nI][3]
         jT["quantidade"] := Num(aR[2][nI][4])
+        jT["repetido"] := aR[2][nI][5]
         aAdd(aL, jT)
     Next
     jRet["ok"] := .T.

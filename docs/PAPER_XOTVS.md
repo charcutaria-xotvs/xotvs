@@ -231,7 +231,7 @@ isso prova, e o que não prova, está em [`DOCUMENTOS.md`](../DOCUMENTOS.md).
 
 ### 5.1 Requisitos
 
-- `advplc` do **X-Polio 6.7.0 ou mais novo** no `PATH` (os instaladores já o trazem).
+- `advplc` do **X-Polio 6.8.0 ou mais novo** no `PATH` (os instaladores já o trazem).
 - Os fontes do projeto: `nucleo.prw`, `cadeia.prw`, `tokens.prw`, `tokens_formato.prw`,
   `indice.prw`, `xotvs.prw`, `carteira.prw`, `carteira_comum.prw` e `explorador.html`.
 - Linux com systemd para rodar como serviço (de sistema ou de usuário).

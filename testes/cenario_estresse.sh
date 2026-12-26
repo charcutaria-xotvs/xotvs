@@ -2,9 +2,10 @@
 # Cenario: rede de 3 nos sob pressao. 440 txs entregues o mais rapido possivel nos tres, 40 delas em
 # par que gasta a mesma saida; leitura em massa junto; um no morto com kill -9 tres vezes. No fim: tudo
 # confirmado, um so de cada par, mesma cadeia e mesmo saldo nos tres, nenhuma moeda criada ou perdida.
+# XOTVS_CONTRATO=1: as mesmas 440 txs, cada uma gastando uma condicao 2 de 2.
 # XOTVS_NO3 (opcional): pasta com outra versao do no para rodar no terceiro.
 . "$(dirname "$0")/lib.sh"
-export XOTVS_BITS=18 XOTVS_CICLO=5
+export XOTVS_BITS=18 XOTVS_CICLO=5 XOTVS_CONDICOES=1
 CA=$(cart gerar alice | kv endereco); CB=$(cart gerar bob | kv endereco); CC=$(cart gerar carol | kv endereco)
 P1=127.0.0.1:18801; P2=127.0.0.1:18802; P3=127.0.0.1:18803
 cfg 1 true "$CA" $P2 $P3; cfg 2 true "$(printf 'cd%.0s' $(seq 32))" $P1 $P3; cfg 3 true "$(printf 'ce%.0s' $(seq 32))" $P1 $P2
@@ -12,9 +13,9 @@ sed -i 's/"minerar":true/"minerar":true,"indice":true/' "$TMP/no1.json" "$TMP/no
 sobe_no 1; sobe_no 2; R=$RAIZ; RAIZ=${XOTVS_NO3:-$RAIZ}; sobe_no 3; RAIZ=$R
 espera 40 "curl -s -m 2 $P1/utxos/$CA | grep -q ':5000000000:'" || falha "alice sem saldo"
 gera() { (cd "$RAIZ/testes" && XOTVS_MODO=$1 XOTVS_SAIDA="$TMP/$1.txt" XOTVS_NO=$P1 advplc run gera_txs.prw --db-path "$TMP/g.db"); }
-gera abre; python3 -I "$RAIZ/testes/estresse.py" txs "$TMP/abre.txt" http://$P1 > /dev/null
+DE=$(gera abre | kv condicao); DE=${DE:-$CA}; python3 -I "$RAIZ/testes/estresse.py" txs "$TMP/abre.txt" http://$P1 > /dev/null
 q() { curl -s -m 20 "$1/utxos/$2" | grep -o ':12500000:' | wc -l; }
-t=0; while [ "$(q $P1 $CA)" != 400 ] && [ $t -lt 40 ]; do sleep 1; t=$((t + 1)); done; [ "$(q $P1 $CA)" = 400 ] || falha "saida nao foi partida em 400"
+t=0; while [ "$(q $P1 $DE)" != 400 ] && [ $t -lt 40 ]; do sleep 1; t=$((t + 1)); done; [ "$(q $P1 $DE)" = 400 ] || falha "saida nao foi partida em 400"
 # espera a divisao ficar funda: numa troca de ramo a saida some por instantes
 A=$(st 1 altura); espera 40 "[ \$(curl -s -m 5 $P1/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"altura\"]))') -ge $((A + 6)) ]"
 gera gasta; [ "$(wc -l < "$TMP/gasta.txt")" = 440 ] || falha "esperava 440 txs"
@@ -33,7 +34,9 @@ wait $LER; echo "leitura no no 2 durante a carga:"; cat "$TMP/ler.txt"
 
 igual() { a=$(($(st 1 altura) - 3)); h=$(curl -s -m 9 $P1/bloco/$a | cksum); [ "$h" = "$(curl -s -m 9 $P2/bloco/$a | cksum)" ] && [ "$h" = "$(curl -s -m 9 $P3/bloco/$a | cksum)" ]; }
 t=0; until igual || [ $t -ge 40 ]; do sleep 1; t=$((t + 1)); done; igual || falha "nos em cadeias diferentes: $(st 1 altura) $(st 2 altura) $(st 3 altura)"
-pronto $P2 && pronto $P3 || falha "nos 2 e 3 nao tem os 400 pagamentos"
+t=0; until { pronto $P2 && pronto $P3; } || [ $t -ge 30 ]; do sleep 1; t=$((t + 1)); done
+pronto $P2 && pronto $P3 || falha "sem os 400 pagamentos: no 2 $(q $P2 $CB)+$(q $P2 $CC), no 3 $(q $P3 $CB)+$(q $P3 $CC)"
+echo "nos 2 e 3 completos ${t}s depois"
 ok "mesma cadeia e mesmos pagamentos nos tres nos (altura $a)"
 espera 20 "curl -s -m 5 $P1/status | grep -q '\"mempool\":0' && curl -s -m 5 $P2/status | grep -q '\"mempool\":0'" || falha "sobraram txs na mempool: $(st 1 mempool) $(st 2 mempool)"
 for n in 1 2 3; do para_no $n; done

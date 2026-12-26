@@ -218,6 +218,7 @@
   <p class="nota">Esta página só funciona neste computador (127.0.0.1) enquanto <code>sh carteira.sh</code>
     estiver aberto. Para fechar a carteira, feche aquele terminal.</p>
 </main>
+<script>if (top !== self) { document.documentElement.hidden = true; throw new Error("moldura"); }</script>
 <script src="/js/qrcode.js"></script>
 <script src="/js/jsQR.js"></script>
 <script src="/js/qr.js"></script>
@@ -494,6 +495,7 @@ async function tokens() {
   $("k-lista").replaceChildren(...(r.ok ? r.tokens : []).map(t => {
     const d = el("div", undefined, "token");
     d.append(el("b", emUnidades(t.quantidade, t.casas) + " " + t.simbolo), el("div", "id " + t.id, "hex nota"));
+    if (t.repetido) d.append(el("div", "⚠ Outro token usou o símbolo " + t.simbolo + " antes deste. Confira o id com quem emitiu.", "nota"));
     const l = el("div", undefined, "linha");
     for (const [op, nome] of [["transferir", "Transferir"], ["queimar", "Queimar"]]) {
       const b = el("button", nome, "leve"); b.onclick = () => abreToken(op, t); l.append(b);

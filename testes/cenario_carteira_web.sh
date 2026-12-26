@@ -45,7 +45,7 @@ ok "codigo do QR servido pela propria carteira, so os tres arquivos"
 
 R=$(curl -s -m 5 -w ' %{http_code}' $W/api/estado); echo "$R" | grep -q '"erro":"acesso".* 403$' || falha "sem token: $R"
 R=$(curl -s -m 5 -w ' %{http_code}' -H "X-Carteira-Token: errado" $W/api/estado); echo "$R" | grep -q ' 403$' || falha "token errado: $R"
-R=$(api POST /api/enviar -H 'Origin: http://malicioso.exemplo' -d "{\"destino\":\"$CB\",\"valor\":\"1\"}" -w ' %{http_code}')
+R=$(api POST /api/pagar -H 'Origin: http://malicioso.exemplo' -d "{\"pagamentos\":\"$CB:1\"}" -w ' %{http_code}')
 echo "$R" | grep -q ' 403$' || falha "outra origem com token: $R"
 ok "sem token ou de outra origem: 403"
 
@@ -54,12 +54,12 @@ R=$(api GET /api/estado)
 echo "$R" | python3 -c "import sys,json;d=json.load(sys.stdin);assert d['endereco']=='$CA' and d['nome']=='alice' and d['rede']=='local-12' and d['confirmado']<=d['saldo'] and d['altura']>=2" || falha "estado: $R"
 ok "estado: endereco, rede, saldo e confirmado"
 
-R=$(api POST /api/enviar -H "Origin: $W" -d "{\"destino\":\"$CB\",\"valor\":\"100000000\"}")
+R=$(api POST /api/pagar -H "Origin: $W" -d "{\"pagamentos\":\"$CB:100000000\"}")
 echo "$R" | grep -q '"ok":true' || falha "enviar: $R"
 echo "$R" | python3 -c "import sys,json;assert len(json.load(sys.stdin)['txid'])==64" || falha "enviar sem txid: $R"
 espera 30 "curl -s -m 5 http://127.0.0.1:18801/utxos/$CB | grep -q ':100000000:'" || falha "bob nao recebeu"
-R=$(api POST /api/enviar -d "{\"destino\":\"$CB\",\"valor\":\"1,5\"}"); echo "$R" | grep -q '"erro":"valor_invalido"' || falha "valor invalido: $R"
-R=$(api POST /api/enviar -d "{\"destino\":\"x\",\"valor\":\"1\"}"); echo "$R" | grep -q '"erro":"destino_invalido"' || falha "destino invalido: $R"
+R=$(api POST /api/pagar -d "{\"pagamentos\":\"$CB:1.5\"}"); echo "$R" | grep -q '"erro":"valor_invalido"' || falha "valor invalido: $R"
+R=$(api POST /api/pagar -d "{\"pagamentos\":\"x:1\"}"); echo "$R" | grep -q '"erro":"destino_invalido"' || falha "destino invalido: $R"
 R=$(api POST /api/gerar); echo "$R" | grep -q '"erro":"chave_existe"' || falha "gerar com chave existente: $R"
 ok "enviou 1 XOTVS; erros de valor, destino e chave existente"
 
