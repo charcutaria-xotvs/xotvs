@@ -16,10 +16,7 @@ navegador, assinatura pós-quântica, tokens, registro de documentos e contratos
 [Site e explorador](https://xotvs.itmix.com.br) · [Baixar](https://github.com/charcutaria-xotvs/xotvs/releases/latest) · [Protocolo](PROTOCOLO.md) · [O que dá para fazer](docs/FUNCIONALIDADES.md) · [Relatar falha de segurança](https://github.com/charcutaria-xotvs/xotvs/security/advisories/new)
 
 <p align="center">
-<picture>
-<source media="(prefers-color-scheme: dark)" srcset="docs/img/explorador_escuro.png">
 <img src="docs/img/explorador.png" alt="Site da rede: último bloco, até onde a cadeia está selada, moedas emitidas, busca e lista de blocos" width="820">
-</picture>
 </p>
 
 > [!IMPORTANT]
