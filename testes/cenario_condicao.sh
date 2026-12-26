@@ -69,8 +69,34 @@ espera 30 "curl -s http://127.0.0.1:18801/tokens/saldo/$E3 | grep -q ':40\"'" ||
 t condicao bia 0 "" | grep -q "^token=$K:VALE:0:40" || falha "condicao nao mostra os tokens"
 R=$(t propor bia 15 "$dora"); echo "$R" | grep -q ^proposta= || falha "propor tokens: $R"
 R=$(t assinar bia 0 ""); echo "$R" | grep -q "^token_transfere=15:$K:$dora" || falha "quem assina nao ve o comando de token: $R"
-I=$(echo "$R" | kv confere); t assinar bia 0 "" "$I" > /dev/null; t assinar ana 0 "" "$I" | grep -q "^enviado=$I" || falha "assinar tokens"
+I=$(echo "$R" | kv confere); cp "$TMP/t.txt" "$TMP/tbom.txt"
+python3 -I - "$TMP/t.txt" <<'PY'
+import sys
+p = sys.argv[1]; e, s, a = open(p).read().split("|"); o = [x.split(":") for x in s.split(";")]
+assert o[0][1].startswith("584f544b01") and len(o) == 3
+o[0][0] = str(int(o[2][0])); o[2][0] = "1"; open(p, "w").write(e + "|" + ";".join(":".join(x) for x in o) + "|" + a)
+PY
+R=$(t assinar bia 0 "" "$I"); echo "$R" | grep -q '^erro=queima' || falha "troco do contrato escondido na saida de dado: $R"
+cp "$TMP/tbom.txt" "$TMP/t.txt"; t assinar bia 0 "" "$I" > /dev/null; t assinar ana 0 "" "$I" | grep -q "^enviado=$I" || falha "assinar tokens"
 espera 30 "curl -s http://127.0.0.1:18801/tokens/saldo/$dora | grep -q ':15\"'" && curl -s http://127.0.0.1:18801/tokens/saldo/$E3 | grep -q ':25"' || falha "tokens nao sairam da condicao"
 ok "tokens de uma condicao 2 de 3: recebidos, mostrados a quem assina e transferidos"
 espera 20 "[ \"\$(curl -s http://127.0.0.1:18801/bloco/30 | cksum)\" = \"\$(curl -s http://127.0.0.1:18802/bloco/30 | cksum)\" ]" || falha "nos divergem"
+# "tudo" de um contrato com 200 pagamentos e rede cara: cabe no teto de taxa. No de mentira, so para isto.
+para_no 1; para_no 2
+python3 -I - "$E3" <<'PY' &
+import http.server, json, sys
+class H(http.server.BaseHTTPRequestHandler):
+    def do_GET(s):
+        u = ",".join(f"{i:064x}:0:100000000:1" for i in range(1, 201)) if sys.argv[1] in s.path else ""
+        d = json.dumps({"rede": "local-16", "altura": 100, "condicoes": 40, "taxa": 300, "utxos": u}).encode()
+        s.send_response(200); s.send_header("Content-Length", str(len(d))); s.end_headers(); s.wfile.write(d)
+    def log_message(*a): pass
+http.server.ThreadingHTTPServer(("127.0.0.1", 18803), H).serve_forever()
+PY
+F=$!; trap 'kill $F 2>/dev/null; limpa' EXIT; espera 10 "curl -s http://127.0.0.1:18803/status"
+z() { (cd "$RAIZ" && XOTVS_ACAO=$1 XOTVS_CARTEIRA=bia XOTVS_NO=127.0.0.1:18803 XOTVS_CONDICAO=$C3 XOTVS_ARQUIVO="$TMP/z.txt" XOTVS_DESTINO=$dora XOTVS_VALOR=tudo \
+    advplc run carteira.prw --db-path "$TMP/c.db" 2>&1); }
+R=$(z propor); echo "$R" | grep -q ^proposta= || falha "propor tudo: $R"
+R=$(z assinar); X=$(echo "$R" | kv taxa); [ "${X:-0}" -gt 50000000 ] && [ "$X" -le 100000000 ] || falha "taxa de tudo: $R"
+ok "tudo com 200 pagamentos: taxa de $X, dentro do teto"
 echo "CENARIO CONDICAO PASSOU"

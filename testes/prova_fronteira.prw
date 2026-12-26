@@ -142,7 +142,7 @@ Return
 Static Function Paga(cTxid, nTem, cPara, nTaxa, cCond)
     Local aTx := U_XoAssina({ { { cTxid, 0, "", "" } }, { { nTem - nTaxa, cPara } }, 0 }, "alice")
     If !Empty(cCond)
-        aTx[1][1][4] := "1=0=" + aTx[1][1][3] + aTx[1][1][4]
+        aTx[1][1][4] := "1=0=" + aTx[1][1][3] + PQCSign("alice", U_XoCondMsg(U_XoTxId(aTx), cCond, "1"))
         aTx[1][1][3] := cCond
     EndIf
 Return aTx

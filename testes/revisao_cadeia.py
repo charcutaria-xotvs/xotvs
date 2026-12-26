@@ -109,6 +109,7 @@ def confere_condicao(condicao, prova, mensagem, altura, verificar):
     exige(altura >= minima, "cedo")
     exige(p[1] == "0" if segredo == "0" else
           bool(HEX.fullmatch(p[1])) and sha(p[1]) == segredo, "segredo")
+    mensagem = sha(f"cond|{mensagem}|{sha('condicao|' + condicao)}|{p[0]}")
     posicao = 0
     for inicio in range(0, len(p[2]), PAR):
         chave = p[2][inicio:inicio + 2648]

@@ -327,6 +327,7 @@ User Function XoCartPropoe(cNo, cCond, cDestino, cValor, cToken, cQtd)
     Local nTam := 0
     Local nM := 0
     Local nTudo := 0
+    Local nMax := 0
     Local nI := Nil
     If !Empty(cErro)
         Return { cErro, "" }
@@ -363,8 +364,12 @@ User Function XoCartPropoe(cNo, cCond, cDestino, cValor, cToken, cQtd)
     nTaxa := U_XoCartTaxa(oSt)
     nTam := Len(cCond) + nM * XO_TAM_ENT + 150
     If cValor == "tudo"
-        // Ate 900 KB por vez, dentro do tamanho que o no aceita; sobrando, propor de novo.
-        For nI := 1 To Min(Len(aU), Int(900000 / nTam))
+        // Ate 900 KB e ate o teto de taxa por vez, que e o que o no aceita; sobrando, propor de novo.
+        nMax := Int(900000 / nTam)
+        If nTaxa > 0
+            nMax := Min(nMax, Int((XO_TAXA_MAX - nTaxa * 4 * XO_TAM_SAI) / (nTaxa * nTam)))
+        EndIf
+        For nI := 1 To Min(Len(aU), nMax)
             nTudo += Max(0, aU[nI][3] - nTaxa * nTam)
         Next
         nTudo -= nTaxa * 4 * XO_TAM_SAI
@@ -399,6 +404,7 @@ User Function XoCartProposta(cNo, cTexto)
     Local nTaxa := 0
     Local nPos := 0
     Local aAss := Nil
+    Local cMsg := ""
     Local nI := Nil
     If ValType(cTexto) == "C"
         aTx := U_XoTxDeTexto(AllTrim(cTexto))
@@ -426,10 +432,22 @@ User Function XoCartProposta(cNo, cTexto)
     For nI := 1 To Len(aTx[TX_SAI])
         nTaxa -= aTx[TX_SAI][nI][S_VALOR]
     Next
+    If nTaxa > XO_TAXA_MAX
+        Return { "taxa" }
+    EndIf
+    // Saida de dado nao tem dono: o que passar de 1 fatia nela esta perdido, e a tela a mostra como comando de token.
+    For nI := 1 To Len(aTx[TX_SAI])
+        If U_XoTokEhDado(aTx[TX_SAI][nI][S_END]) .And. (aTx[TX_SAI][nI][S_VALOR] != 1 .Or. U_XoTokComando(aTx) == Nil)
+            Return { "queima" }
+        EndIf
+    Next
     // Quem abre a proposta decide vendo quem ja assinou: assinatura forjada nao pode aparecer como de verdade.
     aAss := U_XoCartAssinaram(aTx[TX_ENT][1][E_ASS])
+    If Len(aAss) > 0
+        cMsg := U_XoCondMsg(U_XoTxId(aTx, oSt["rede"]), cCond, StrTokArr2(Left(aTx[TX_ENT][1][E_ASS], 70), "=", .T.)[1])
+    EndIf
     For nI := 1 To Len(aAss)
-        If !AssinaturaOk(Left(aAss[nI][2], XO_TAM_CHAVE), U_XoTxId(aTx, oSt["rede"]), SubStr(aAss[nI][2], XO_TAM_CHAVE + 1))
+        If !AssinaturaOk(Left(aAss[nI][2], XO_TAM_CHAVE), cMsg, SubStr(aAss[nI][2], XO_TAM_CHAVE + 1))
             Return { "assinatura" }
         EndIf
     Next
@@ -486,7 +504,7 @@ User Function XoCartAssina(cNo, cNome, aProp, cAlt, cSegredo)
     EndIf
     aPares := U_XoCartAssinaram(cProva)
     If aScan(aPares, {|x| x[1] == cEnd }) == 0
-        aAdd(aPares, { cEnd, U_XoChavePub(cNome) + PQCSign(cNome, aProp[4]) })
+        aAdd(aPares, { cEnd, U_XoChavePub(cNome) + PQCSign(cNome, U_XoCondMsg(aProp[4], aProp[3], aP[1])) })
     EndIf
     aPares := aSort(aPares, , , {|x, y| x[1] < y[1] })
     cProva := aP[1] + "=" + aP[2] + "="
@@ -526,6 +544,21 @@ Return aC
 
 // Guarda ou renomeia. cSegredo "" mantem o que ja havia. Devolve codigo de erro ou "".
 User Function XoCartGuarda(cNome, cCond, cSegredo, cTitulo)
+    Local cErro := ""
+    Local nI := 0
+    // Le, muda e grava o arquivo inteiro: dois ao mesmo tempo (duas abas) apagariam o contrato um do outro.
+    While !LockByName("xotvs-contratos")
+        nI++
+        If nI > 100
+            Return "arquivo"
+        EndIf
+        Sleep(50)
+    EndDo
+    cErro := Guarda(cNome, cCond, cSegredo, cTitulo)
+    UnLockByName("xotvs-contratos")
+Return cErro
+
+Static Function Guarda(cNome, cCond, cSegredo, cTitulo)
     Local cArq := ArqContratos(cNome)
     Local cAntes := MemoRead(cArq)
     Local aC := U_XoCartContratos(cNome)

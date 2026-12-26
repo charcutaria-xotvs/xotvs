@@ -409,6 +409,7 @@ const erros = {
   condicoes_desligadas: "A rede ainda não aceita contratos. Antes da ativação, moedas enviadas a um deles ficariam presas.",
   proposta_invalida: "Este texto não é uma proposta válida. Confira se foi copiado inteiro.",
   entrada_estranha: "Não assine: esta proposta usa moedas que não estão no contrato, ou que já foram gastas.",
+  queima: "Não assine: esta proposta destruiria moedas do contrato junto com um comando de token.",
   fora_da_condicao: "O endereço desta carteira não faz parte desta regra do contrato.",
   alternativa_invalida: "O contrato não tem essa regra.",
   confira: "A proposta mudou depois de mostrada. Abra de novo e confira.",
@@ -431,8 +432,11 @@ function mostraAba() {
 }
 function vaiPara(nova) { aba = nova; sessionStorage.setItem("xotvs-aba", nova); aviso("", true); mostraAba(); if (nova === "contratos") contratos(); }
 
+// "1.000" aqui e mil, em outros paises e um: na duvida, recusa em vez de adivinhar.
+const milhar = txt => /^[1-9]\d{0,2}(\.\d{3})+$/.test(txt.trim());
 // "1,5" -> "150000000" (texto, sem ponto flutuante); null se invalido
 function paraFatias(txt) {
+  if (milhar(txt)) return null;
   const m = txt.trim().replace(/\./g, ",").match(/^(\d{1,9})(?:,(\d{1,8}))?$/);
   if (!m) return null;
   const f = (m[1] + (m[2] || "").padEnd(8, "0")).replace(/^0+/, "");
@@ -537,7 +541,7 @@ $("f-enviar").onsubmit = ev => {
     const destino = de(linha, "destino").value.trim().toLowerCase();
     const valor = paraFatias(de(linha, "valor").value);
     if (!/^[0-9a-f]{64}$/.test(destino)) { aviso(onde + erros.destino_invalido); return; }
-    if (!valor) { aviso(onde + "Valor inválido: use até 8 casas decimais, por exemplo 1,5."); return; }
+    if (!valor) { aviso(onde + "Valor inválido: use vírgula nos decimais (até 8 casas) e não separe os milhares, por exemplo 1,5."); return; }
     if (destino === estado.endereco) { aviso(onde + "Esse é o endereço desta própria carteira."); return; }
     itens.push({ destino, valor });
     total += BigInt(valor);
@@ -582,7 +586,7 @@ function desenhaQr() {
   if (!estado || !estado.endereco) return;
   const v = $("pedir").value.trim();
   const f = v ? paraFatias(v) : "";
-  if (v && !f) { $("qr-texto").textContent = "Valor inválido: use até 8 casas decimais."; return; }
+  if (v && !f) { $("qr-texto").textContent = "Valor inválido: use vírgula nos decimais (até 8 casas) e não separe os milhares."; return; }
   const t = XotvsQr.montaQr(estado.endereco, f);
   if (t === qrAtual) return;
   qrAtual = t;
@@ -653,6 +657,7 @@ $("arq-qr").onchange = async ev => {
 // ---- tokens
 // "12,5" com 2 casas -> "1250"; null se invalido, zero ou acima de 15 digitos
 function paraUnidades(txt, casas) {
+  if (milhar(txt)) return null;
   const m = txt.trim().replace(/\./g, ",").match(/^(\d+)(?:,(\d+))?$/);
   if (!m || (m[2] || "").length > casas) return null;
   const q = (m[1] + (m[2] || "").padEnd(casas, "0")).replace(/^0+/, "");
@@ -824,7 +829,7 @@ async function contratos() {
     $("c-espera").textContent = estado.condicoes > 0
       ? "Os contratos começam no bloco " + blocos(estado.condicoes) + ". Faltam " + blocos(estado.condicoes - estado.altura) + " blocos, até perto de " +
         new Date(Date.now() + (estado.condicoes - estado.altura) * 60000).toLocaleDateString("pt-BR") + ". Até lá não dá para criar um: as moedas ficariam presas."
-      : "O nó usado por esta carteira não aceita contratos. Atualize o nó para a versão 2.3.1 ou mais nova.";
+      : "O nó usado por esta carteira não aceita contratos. Atualize o nó para a versão 2.3.6 ou mais nova.";
   }
   const r = await api("GET", "/api/contratos").catch(() => ({}));
   if (!r.ok) return;
@@ -949,7 +954,7 @@ $("f-propor").onsubmit = async ev => {
   if (!HEX.test(destino)) { aviso(erros.destino_invalido); return; }
   if (t) { c.id = id; c.quantidade = paraUnidades($("p-valor").value, t.casas); }
   else c.valor = $("p-tudo").checked ? "tudo" : paraFatias($("p-valor").value);
-  if (!(t ? c.quantidade : c.valor)) { aviso(t ? erros.quantidade_invalida : "Valor inválido: use até 8 casas decimais, por exemplo 1,5."); return; }
+  if (!(t ? c.quantidade : c.valor)) { aviso(t ? erros.quantidade_invalida : "Valor inválido: use vírgula nos decimais (até 8 casas) e não separe os milhares, por exemplo 1,5."); return; }
   const r = await pede("POST", "/api/propor", c);
   if (r.ok) mostraProposta(r.proposta);
 };
@@ -966,7 +971,7 @@ async function mostraProposta(texto) {
   }
   for (const x of r.paga.split(",")) {
     const [para, v] = x.split(":");
-    if (r.token && para.startsWith("584f544b01")) continue;
+    if (r.token && v === "1" && para.startsWith("584f544b01")) continue;
     linhas.push(el("p", para === r.endereco ? emXotvs(v) + " voltam para o contrato" : "Paga " + emXotvs(v) + " a " + para + (para === estado.endereco ? " (você)" : ""), "hex"));
   }
   linhas.push(el("p", "Taxa da rede: " + emXotvs(r.taxa)));

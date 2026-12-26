@@ -62,6 +62,7 @@ Static Function Assinada(aTx, cCond, cA, cC, cRede)
     If Empty(cCond)
         Return U_XoTxTexto(U_XoAssina(aTx, "alice", cRede))
     EndIf
+    cId := U_XoCondMsg(cId, cCond, "1")
     cPa := U_XoChavePub("alice") + PQCSign("alice", cId)
     cPc := U_XoChavePub("carol") + PQCSign("carol", cId)
     aTx[TX_ENT][1][E_CHAVE] := cCond

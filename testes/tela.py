@@ -57,6 +57,11 @@ with sync_playwright() as p:
     # tokens do contrato: ana prepara e assina na tela, bia assina no terminal com o mesmo arquivo
     def api(g, r, c): return g.evaluate("([r, c]) => api('POST', r, c)", [r, c])
     def tem(e, q): return f":{q}" in json.load(urllib.request.urlopen(f"{NO}/tokens/saldo/{e}"))["tokens"]
+    v = A.evaluate("() => [['1.000'], ['12.345.678'], ['1,5'], ['1.5'], ['1000'], ['0.001']].map(x => paraFatias(x[0]))")
+    assert v == [None, None, "150000000", "150000000", "100000000000", "100000"], v; ok("1.000 e recusado, nao vira 1")
+    r = A.evaluate("d => Promise.all([...Array(12).keys()].map(i => api('POST', '/api/contrato', { condicao: `C1=1=${i + 1}=0=${d}`, nome: 'par ' + i })))", ana)
+    assert all(x["ok"] for x in r), r; k = open(f"{tmp}/.advpp/keys/ana.contratos.txt").read(); assert all(f"C1=1={i + 1}=0={ana}|" in k for i in range(12)), k
+    ok("12 contratos guardados ao mesmo tempo: nenhum se perde")
     livre = lambda: json.load(urllib.request.urlopen(NO + "/status"))["mempool"] == 0
     ate(A, livre, "fila"); r = api(A, "/api/token", {"op": "emitir", "simbolo": "VALE", "casas": "1", "quantidade": "500"}); assert r["ok"], r
     ate(A, lambda: tem(ana, 500) and livre(), "token nao emitido"); r = api(A, "/api/token", {"op": "transferir", "id": r["txid"][:36], "quantidade": "300", "destino": end}); assert r["ok"], r

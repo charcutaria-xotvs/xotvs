@@ -70,7 +70,7 @@ SAIDAS   = valor:endereco ; ...
   chave tem coinbases com o mesmo `id` nelas, e uma tx assinada na `teste-1` valeria também na
   comunidade (replay).
   Nas redes `local-*`, de laboratório, o `id` também não leva o nome.
-- Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta.
+- Cada entrada leva a assinatura de `id` (`PQCSign`) pela chave dona da saída gasta (na condição, ver Condições de gasto).
 
 ### Assinatura
 
@@ -151,7 +151,7 @@ O primeiro erro na ordem abaixo é o devolvido.
 | `esforco` | hash não começa com `bits` bits zero |
 | `tamanho` | mais de 500 txs além da coinbase |
 | `raiz` | `raiz_tx` não confere |
-| `coinbase` | primeira tx não é coinbase de exatamente a recompensa da altura com `ALTURA_CB` = altura, ou há outra coinbase |
+| `coinbase` | primeira tx não é coinbase de **uma só saída**, com exatamente a recompensa da altura (mais as taxas do bloco) e `ALTURA_CB` = altura, ou há outra coinbase |
 | `duplo` | duas txs do bloco gastam a mesma saída |
 | (erro da tx) | primeira tx inválida pelas regras acima; gastar saída criada no mesmo bloco → `utxo` |
 
@@ -235,7 +235,7 @@ Com o tempo a recompensa cai pela metade a cada 525 600 blocos: a taxa é o que 
 ## Condições de gasto
 
 **Valem a partir do bloco 56 000 da `comunidade-1`** (`XO_COM_COND_ALTURA`), por volta de 20 a 23 de janeiro de 2027,
-junto com a taxa. Nó anterior ao 2.3.1 se separa da rede no primeiro bloco que tiver taxa ou condição: atualize antes.
+junto com a taxa. Nó anterior ao 2.3.6 se separa da rede no primeiro bloco que gastar por condição (anterior ao 2.3.1, no primeiro que tiver taxa): atualize antes.
 Antes dele, gastar por condição é recusado com `endereco`, como sempre foi. Não envie moedas para o
 endereço de uma condição antes da ativação: elas ficam presas até lá.
 
@@ -250,7 +250,9 @@ PROVA       = N = segredo_revelado = chave_pub assinatura chave_pub assinatura .
 ```
 
 - Na transação, `CONDICAO` ocupa o campo `chave_pub` da entrada e `PROVA`, o da `assinatura`.
-- São precisas M assinaturas do `id`, de chaves dos endereços listados, na ordem da lista.
+- São precisas M assinaturas, de chaves dos endereços listados, na ordem da lista. Cada uma assina
+  `SHA256("cond|" + id + "|" + endereco + "|" + N)`, com o endereço da condição e a alternativa usada. Assinar só o `id`, como no
+  pagamento comum, deixaria a assinatura dada num contrato gastar moeda pessoal da mesma chave se o nó mentisse sobre de quem ela é.
 - `altura`: menor altura do bloco que pode incluir a transação; `0` = já.
 - `segredo`: SHA-256 do texto de 64 hex que precisa ser revelado; `0` = nenhum.
 - Chave pública (2648) e assinatura (4500) têm tamanho fixo e vêm coladas, sem separador.

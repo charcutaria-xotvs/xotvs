@@ -561,6 +561,11 @@ User Function XoCondLe(cCond)
     Next
 Return aAlts
 
+// O que se assina ao gastar uma condicao: a tx, o endereco da condicao e a alternativa. Assinar so o id deixava
+// a assinatura dada num contrato valer num pagamento comum da mesma chave, se o no mentisse sobre de quem e a moeda.
+User Function XoCondMsg(cId, cCond, cAlt)
+Return SHA256("cond|" + cId + "|" + U_XoDono(cCond) + "|" + cAlt)
+
 // Confere a prova de uma condicao para a tx cId num bloco de altura nAltura. Prova: "N=segredo=" e M
 // pares chave publica + assinatura colados (tamanho fixo), na ordem dos enderecos. N e a alternativa
 // usada; segredo tem 64 hex, ou "0" se ela nao pede. "" ou codigo de erro.
@@ -590,6 +595,7 @@ User Function XoCondErro(cCond, cProva, cId, nAltura)
     ElseIf !EhHex64(aP[2]) .Or. !(SHA256(aP[2]) == aAlt[C_SEG])
         Return "segredo"
     EndIf
+    cId := U_XoCondMsg(cId, cCond, aP[1])
     For nI := 0 To aAlt[C_M] - 1
         cChave := SubStr(cPares, nI * (XO_TAM_CHAVE + XO_TAM_ASS) + 1, XO_TAM_CHAVE)
         // So anda para a frente na lista: a mesma chave nao conta duas vezes.

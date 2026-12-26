@@ -290,7 +290,7 @@ async function atualiza() {
     $("c-rede").textContent = st.peers;
     $("c-ativa").hidden = !(st.condicoes > st.altura);
     $("c-ativa").textContent = "Contratos (aprovação em grupo, herança, troca com segredo) e a taxa de envio começam no bloco " + inteiro(st.condicoes) +
-      ", perto de " + new Date(Date.now() + (st.condicoes - st.altura) * 60000).toLocaleDateString("pt-BR") + ". Até lá, enviar não custa nada. Quem tem nó precisa estar na versão 2.3.1 ou mais nova.";
+      ", perto de " + new Date(Date.now() + (st.condicoes - st.altura) * 60000).toLocaleDateString("pt-BR") + ". Até lá, enviar não custa nada. Quem tem nó ou carteira precisa estar na versão 2.3.6 ou mais nova.";
     const r = await json("/blocos?desde=" + Math.max(0, st.altura - 19));
     const bs = (r.blocos ? r.blocos.split(",") : []).map(leBloco).reverse();
     if (bs.length) {

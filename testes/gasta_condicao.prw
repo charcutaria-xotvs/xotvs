@@ -32,7 +32,7 @@ User Function GastaCondicao()
     aTx := { aEnt, { { nSoma, GetEnv("XOTVS_DESTINO") } }, 0 }
     cProva := GetEnv("XOTVS_ALT") + "=" + GetEnv("XOTVS_SEGREDO") + "="
     For nI := 1 To Len(aQuem)
-        cProva += U_XoChavePub(aQuem[nI]) + PQCSign(aQuem[nI], U_XoTxId(aTx))
+        cProva += U_XoChavePub(aQuem[nI]) + PQCSign(aQuem[nI], U_XoCondMsg(U_XoTxId(aTx), cCond, GetEnv("XOTVS_ALT")))
     Next
     For nI := 1 To Len(aEnt)
         aTx[1][nI][4] := cProva

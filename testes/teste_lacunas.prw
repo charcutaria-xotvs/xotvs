@@ -72,12 +72,12 @@ User Function TesteLacunas()
 
     // --- prova de condicao malformada: cada defeito sozinho
     cRes := "C1=1=0=0=" + cA
-    nF += U_XoChk(U_XoCondErro(cRes, "1=0=" + cPubA + PQCSign("ana", cId), cId, 10) == "", "prova boa")
+    nF += U_XoChk(U_XoCondErro(cRes, "1=0=" + cPubA + PQCSign("ana", U_XoCondMsg(cId, cRes, "1")), cId, 10) == "", "prova boa")
     aRuins := { "01=0=", "10=0=", "0=0=", "2=0=", "9=0=", "x=0=", ":=0=", "=0=", "1" }
     For nI := 1 To Len(aRuins)
-        nF += U_XoChk(U_XoCondErro(cRes, aRuins[nI] + cPubA + PQCSign("ana", cId), cId, 10) == "condicao", "prova que comeca com '" + aRuins[nI] + "'")
+        nF += U_XoChk(U_XoCondErro(cRes, aRuins[nI] + cPubA + PQCSign("ana", U_XoCondMsg(cId, cRes, "1")), cId, 10) == "condicao", "prova que comeca com '" + aRuins[nI] + "'")
     Next
-    nF += U_XoChk(U_XoCondErro("C1=x", "1=0=" + cPubA + PQCSign("ana", cId), cId, 10) == "condicao", "condicao ilegivel com prova boa")
+    nF += U_XoChk(U_XoCondErro("C1=x", "1=0=" + cPubA + PQCSign("ana", U_XoCondMsg(cId, cRes, "1")), cId, 10) == "condicao", "condicao ilegivel com prova boa")
     nF += U_XoChk(U_XoCondLe("C1=x=0=0=" + cA) == Nil .And. U_XoCondLe("C1=1x=0=0=" + cA) == Nil .And. U_XoCondLe("C1=1=x=0=" + cA) == Nil, "quantidade ou altura que nao e numero")
     nF += U_XoChk(!EhNum(":") .And. !EhNum("/") .And. !EhNum("1:"), "vizinhos dos digitos na tabela de caracteres")
     nF += U_XoChk(!U_XoEsforcoOk(Replicate("F", 64), 1) .And. !U_XoEsforcoOk("", 3) .And. !U_XoEsforcoOk(Replicate("0", 63), 4) .And. U_XoEsforcoOk(Replicate("7", 64), 1) .And. !U_XoEsforcoOk(Replicate("8", 64), 1), "esforco so de hash bem formado")

@@ -38,9 +38,9 @@ with sync_playwright() as p:
     assert "1 XOTVS a " + bia in r and "0,9 XOTVS a " + MAU in r and "voltam para o contrato" in r, r
     if fotos: A.screenshot(path=f"{fotos}/h1-desvio.png", full_page=True)
     ok("pagamento escondido no meio da proposta aparece com valor e endereco inteiros")
-    r = mostra(A, f"{ent}|{ss[0]}|{alt}"); assert re.search(r"Taxa da rede: 1,99\d* XOTVS|Taxa da rede: 2", r), r
-    A.click("#b-v-assinar"); A.wait_for_timeout(2500)      # 1 de 2: ainda nao envia
-    ok("troco desviado para a taxa: a tela mostra a taxa inteira (e a rede recusa mais de 1 XOTVS)")
+    r = mostra(A, f"{ent}|{ss[0]}|{alt}"); assert not r and "teto de 1 XOTVS" in A.inner_text("#msg"), r
+    r = mostra(A, f"{ent}|{ss[0]};{volta - 90000000}:{end}|{alt}"); assert re.search(r"Taxa da rede: 0,9\d* XOTVS", r), r
+    ok("troco desviado para a taxa: ate o teto a tela mostra inteira; acima dele a proposta e recusada")
     # assinatura de bia forjada: chave publica dela (e publica) e 4500 letras quaisquer
     cb = json.load(open(f"{tmp}/.advpp/keys/bia.public.json"))["public_key"]
     falsa = f"{ent.replace(cond + ':', cond + ':1=0=' + cb + 'A' * 4500)}|{sai}|{alt}"

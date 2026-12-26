@@ -20,7 +20,7 @@ valores pequenos.
 
 ## A partir do bloco 56 000 (previsto para 19 a 23 de janeiro de 2027)
 
-Exige nó 2.3.1 ou mais novo. Na carteira do navegador (2.3.2), aba *Contratos*; no terminal, README, "Condições".
+Exige nó e carteira 2.3.6 ou mais novos. Na carteira do navegador, aba *Contratos*; no terminal, README, "Condições".
 
 | Função | Exemplo de uso | Condição |
 |---|---|---|

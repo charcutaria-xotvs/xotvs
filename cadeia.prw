@@ -193,6 +193,9 @@ Return { Val(Left(cSelo, At("|", cSelo) - 1)), cSelo }
 User Function XoSela(cTexto)
     Local aS := Nil
     Local nAntes := U_XoSelado()[1]
+    Local nFinal := 0
+    Local lTroca := .F.
+    Local cErro := ""
     Local aR := Nil
     // Barato primeiro: a assinatura so de selo mais novo.
     If ValType(cTexto) != "C" .Or. Val(Left(cTexto, At("|", cTexto + "|") - 1)) <= nAntes
@@ -211,17 +214,29 @@ User Function XoSela(cTexto)
         Return "orfao"
     EndIf
     If !NaCadeia(aS[2])
+        // Primeiro so ate o bloco selado: um bloco invalido posto acima dele nao pode impedir o selo.
+        nFinal := U_XoFinal()
         Anota("final", Num(nAntes))
-        aR := TCSqlQuery("WITH RECURSIVE r(h, e) AS (SELECT hash, esforco FROM blocos WHERE hash = '" + aS[2] + "' UNION ALL " + ;
-            "SELECT b.hash, b.esforco FROM blocos b JOIN r ON b.anterior = r.h) SELECT h AS H FROM r ORDER BY e DESC LIMIT 1")
-        U_XoReconstroi(aR[1]["H"])
+        U_XoReconstroi(aS[2])
         If !NaCadeia(aS[2])
+            Anota("final", Num(nFinal))
             Return "selo_invalido"
         EndIf
+        lTroca := .T.
     EndIf
     Anota("selo", cTexto)
     Anota("final", Num(Max(aS[1], U_XoFinal())))
     TCSqlExec("DELETE FROM config WHERE chave = 'pendente'")
+    // Agora os blocos de cima. Cada falha apaga o ramo ruim; tenta o melhor dos que sobraram.
+    While lTroca
+        aR := TCSqlQuery("WITH RECURSIVE r(h, e) AS (SELECT hash, esforco FROM blocos WHERE hash = '" + aS[2] + "' UNION ALL " + ;
+            "SELECT b.hash, b.esforco FROM blocos b JOIN r ON b.anterior = r.h) SELECT h AS H FROM r ORDER BY e DESC LIMIT 1")
+        If aR[1]["H"] == U_XoTopo()[2]
+            Exit
+        EndIf
+        cErro := U_XoReconstroi(aR[1]["H"])
+        lTroca := !Empty(cErro) .And. !(cErro == "finalizado")
+    EndDo
 Return "aceito"
 
 // No que sela: assina o bloco XO_SELA abaixo de cHash, onde outro no diz estar, se for da nossa cadeia.

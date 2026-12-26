@@ -109,7 +109,9 @@ revisão. O QR contém só `xotvs:<endereço>` ou `xotvs:<endereço>?valor=<fati
 (1 XOTVS = 100 000 000 fatias); a leitura aceita também o endereço puro. Ela só existe
 em `127.0.0.1` enquanto o terminal do `carteira.sh` estiver aberto; a chave e a senha não
 saem da máquina, e cada sessão tem um token aleatório que outro site aberto no navegador não
-conhece. Outro nó: `XOTVS_NO=host:porta sh carteira.sh minha`.
+conhece. Outro nó: `XOTVS_NO=host:porta sh carteira.sh minha`. Num computador usado por mais gente,
+abra com `XOTVS_ABRIR=0` e cole o link no navegador: aberto pelo programa, ele aparece na lista de
+processos para os outros usuários da máquina.
 
 No terminal:
 
@@ -154,7 +156,8 @@ de enviar outra transação da mesma carteira.
 ### Condições (multiassinatura, trava e troca)
 
 Na rede comunidade valem a partir do bloco 56 000 (por volta de 20 a 23 de janeiro de 2027), junto com a taxa; a
-carteira recusa antes disso. **Atualize o nó para a 2.3.1 ou mais nova até lá:** os anteriores se separam da rede.
+carteira recusa antes disso. **Atualize o nó e a carteira para a 2.3.6 ou mais nova até lá:** nó anterior se separa da rede,
+e contrato assinado por carteira anterior é recusado.
 O formato está em [`PROTOCOLO.md`](PROTOCOLO.md), seção "Condições de gasto".
 
 **No navegador** (carteira 2.3.2 ou mais nova), aba *Contratos*: escolha o tipo (aprovação em grupo, só depois de uma

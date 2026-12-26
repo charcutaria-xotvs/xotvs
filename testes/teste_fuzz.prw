@@ -30,7 +30,7 @@ User Function TesteFuzz()
     cCond := "C1=2=0=0=" + aK[1][1] + "=" + aK[2][1] + "=" + aK[3][1] + "/1=50=" + SHA256("x") + "=" + aK[3][1]
     cId := U_XoTxId(aTx)
     aTx[TX_ENT][1][E_CHAVE] := cCond
-    aTx[TX_ENT][1][E_ASS] := "1=0=" + U_XoChavePub(aK[1][2]) + PQCSign(aK[1][2], cId) + U_XoChavePub(aK[3][2]) + PQCSign(aK[3][2], cId)
+    aTx[TX_ENT][1][E_ASS] := "1=0=" + U_XoChavePub(aK[1][2]) + PQCSign(aK[1][2], U_XoCondMsg(cId, cCond, "1")) + U_XoChavePub(aK[3][2]) + PQCSign(aK[3][2], U_XoCondMsg(cId, cCond, "1"))
     cBom := U_XoTxTexto(aTx)
     If !Empty(U_XoValidaTx(U_XoTxDeTexto(cBom), {|t, i| { 100, U_XoDono(cCond) } }, 10))
         UserException("a tx de partida devia valer")
