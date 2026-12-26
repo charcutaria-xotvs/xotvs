@@ -29,7 +29,7 @@ especial: o nó público `https://xotvs.itmix.com.br` é só um ponto de entrada
 | Reajuste | a cada 30 blocos, no máximo ±4 bits |
 | Escolha de cadeia | maior esforço acumulado (`2^bits` por bloco), sem voltar atrás dos pontos de controle |
 | Pagamento firme | 6 confirmações (~6 min) |
-| Taxa de transação | nenhuma: a soma das entradas é igual à das saídas |
+| Taxa de transação | nenhuma até o bloco 56 000; depois, a diferença entre entradas e saídas vai para quem minera |
 | Assinatura | ML-DSA-65+Ed25519, fixa na rede |
 | Transporte | HTTP/JSON, com ou sem TLS; blocos e transações viajam no formato texto do protocolo |
 
@@ -355,12 +355,13 @@ curl -s https://xotvs.itmix.com.br/status
 - **Mineração em uma thread por nó.** Mais núcleos exigem mais nós.
 - **Valores até 15 dígitos por saída.** Uma saída leva no máximo 999 999 999 999 999 fatias,
   pouco menos de 10 milhões de XOTVS.
-- **Sem taxas.** Com blocos de até 500 transações, um ataque de spam pode lotar a mempool;
-  o limite por IP e o teto da mempool contêm, mas não resolvem.
+- **Taxa só a partir do bloco 56 000.** Até lá, o que contém o lixo é a idade das moedas, o limite por IP e o
+  teto da mempool. Com a taxa, encher um bloco passa a custar 1 XOTVS.
 - **Ataque de maioria.** Quem tiver mais da metade da velocidade de hash da rede reescreve os
   blocos depois do último ponto de controle. Numa rede pequena isso custa pouco (uma placa de
   vídeo supera a rede inteira): é o maior risco de qualquer moeda nova. Por isso as
-  6 confirmações e valores pequenos.
+  6 confirmações e valores pequenos. O selo (PROTOCOLO.md), ligado desde o nó 2.3.1, fecha essa porta ao preço
+  de um ponto central de confiança: a chave que sela é da charcutaria.
 
 ## Referências
 

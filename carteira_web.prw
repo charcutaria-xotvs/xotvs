@@ -64,13 +64,14 @@ User Function XoWEstado(oParam)
     jRet["ok"] := .T.
     jRet["rede"] := oSt["rede"]
     jRet["altura"] := oSt["altura"]
+    jRet["taxa"] := U_XoCartTaxa(oSt) * (XO_TAM_ENT + 3 * XO_TAM_SAI)
     jRet["saldo"] := 0
     jRet["confirmado"] := 0
     If !Empty(cEnd)
         aU := U_XoCartUtxos(cNo, cEnd)
         If aU != Nil
             jRet["saldo"] := U_XoCartSoma(aU)
-            jRet["confirmado"] := U_XoCartConfirmado(aU, oSt["altura"])
+            jRet["confirmado"] := U_XoCartConfirmado(aU, oSt)
         EndIf
     EndIf
     jRet["torneira"] := 0

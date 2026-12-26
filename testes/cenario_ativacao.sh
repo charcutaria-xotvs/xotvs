@@ -12,11 +12,13 @@ b() { curl -s -m 5 "http://127.0.0.1:1880$1/bloco/$2" | cksum; }
 alt() { t=0; until [ "$(st 1 altura)" -ge "$1" ] || [ $t -ge 60 ]; do sleep 1; t=$((t+1)); done; }
 COND="C1=1=0=0=$ana"; g() { (cd "$RAIZ/testes" && XOTVS_NO=127.0.0.1:18801 XOTVS_COND=$COND XOTVS_ALT=$1 XOTVS_SEGREDO=0 XOTVS_QUEM=ana XOTVS_DESTINO=$caio advplc run gasta_condicao.prw --db-path "$TMP/g.db" 2>&1); }
 E=$(g "" | kv endereco); alt 3
-cart enviar ana "$E" 500 | grep -q ^enviado= || falha "pagar a condicao"
+# tres mineram: a ana pode ainda nao ter ganho bloco nenhum
+espera 60 "curl -s http://127.0.0.1:18801/utxos/$ana | grep -q ':5000000000:'" || falha "ana sem saldo"
+cart enviar ana "$E" 50000000 | grep -q ^enviado= || falha "pagar a condicao"
 alt 17; [ "$(b 1 13)" = "$(b 3 13)" ] || falha "antigo e novo divergiram antes de haver condicao"
 ok "passada a altura de ativacao, antigo e novo seguem juntos (altura $(st 1 altura))"
 g 1 > /dev/null
-espera 40 "curl -s http://127.0.0.1:18801/utxos/$caio | grep -q ':500:'" || falha "condicao nao foi paga"
+espera 40 "curl -s http://127.0.0.1:18801/utxos/$caio | grep -qE ':4[0-9]{7}:'" || falha "condicao nao foi paga"
 H=$(curl -s http://127.0.0.1:18801/utxos/$caio | grep -oE '[0-9]+"' | tr -d '"'); alt $((H + 6))
 H=$(curl -s http://127.0.0.1:18801/utxos/$caio | grep -oE '[0-9]+"' | tr -d '"')
 [ "$(b 1 "$H")" = "$(b 2 "$H")" ] || falha "os nos novos divergiram"
@@ -25,6 +27,6 @@ ok "bloco $H com condicao: os novos seguem juntos, o antigo fica em outro ramo"
 para_no 3; sobe_no 3
 t=0; until { h=$(($(st 1 altura) - 3)); [ "$(b 1 $h)" = "$(b 3 $h)" ]; } || [ $t -ge 40 ]; do sleep 1; t=$((t+1)); done
 [ "$(b 1 $h)" = "$(b 3 $h)" ] || falha "atualizado, o no nao voltou"
-espera 20 "curl -s http://127.0.0.1:18803/utxos/$caio | grep -q ':500:'" || falha "atualizado, falta o pagamento"
+espera 20 "curl -s http://127.0.0.1:18803/utxos/$caio | grep -qE ':4[0-9]{7}:'" || falha "atualizado, falta o pagamento"
 ok "atualizado sobre o mesmo banco, o no volta sozinho em ${t}s"
 echo "CENARIO ATIVACAO PASSOU"

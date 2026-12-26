@@ -45,6 +45,13 @@ User Function XoCartStatus(cNo)
     EndIf
 Return oJ
 
+// Fatias por byte que o no pede agora; 0 se a taxa ainda nao vale (ou no de antes da 2.3.1).
+User Function XoCartTaxa(oSt)
+    If ValType(oSt["taxa"]) != "N"
+        Return 0
+    EndIf
+Return Max(0, Int(oSt["taxa"]))
+
 User Function XoCartSoma(aU)
     Local nS := 0
     Local nI := Nil
@@ -53,12 +60,17 @@ User Function XoCartSoma(aU)
     Next
 Return nS
 
-// Soma das saidas com pelo menos XO_CONFIRMACOES blocos (o da propria saida conta como 1).
-User Function XoCartConfirmado(aU, nTopo)
+// Soma das saidas com pelo menos XO_CONFIRMACOES blocos (o da propria saida conta como 1) ou ja seladas.
+User Function XoCartConfirmado(aU, oSt)
+    Local nTopo := oSt["altura"]
+    Local nSelado := -1
     Local nS := 0
     Local nI := Nil
+    If ValType(oSt["selado"]) == "N"
+        nSelado := oSt["selado"]
+    EndIf
     For nI := 1 To Len(aU)
-        If nTopo - aU[nI][4] + 1 >= XO_CONFIRMACOES
+        If nTopo - aU[nI][4] + 1 >= XO_CONFIRMACOES .Or. aU[nI][4] <= nSelado
             nS += aU[nI][3]
         EndIf
     Next
@@ -153,8 +165,11 @@ User Function XoCartMaiores(aU)
 Return aSort(aU, , , {|x, y| x[3] > y[3] })
 
 // Monta, assina e envia uma tx de cNome com as saidas aFixas ({ {nValor, cEndereco}, ... }),
-// nessa ordem, e o troco no fim. Mesmo retorno de XoCartEnvia.
+// nessa ordem, e o troco no fim. Mesmo retorno de XoCartEnvia, mais a taxa paga.
 User Function XoCartManda(cNo, cNome, aFixas)
+    Local aR := Nil
+    Local nTaxa := 0
+    Local nTam := (Len(aFixas) + 2) * XO_TAM_SAI
     Local cEnd := U_XoEndereco(U_XoChavePub(cNome))
     Local aU := Nil
     Local aP := Nil
@@ -180,7 +195,8 @@ User Function XoCartManda(cNo, cNome, aFixas)
         nTotal += aFixas[nI][S_VALOR]
         aAdd(aSai, aFixas[nI])
     Next
-    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, aFixas[1][S_END], nTotal, cEnd)
+    nTaxa := U_XoCartTaxa(oSt)
+    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, aFixas[1][S_END], nTotal, cEnd, nTaxa, nTam)
     If aP == Nil
         Return { "saldo_insuficiente", "" }
     EndIf
@@ -188,7 +204,9 @@ User Function XoCartManda(cNo, cNome, aFixas)
     If Len(aP[2]) > 1
         aAdd(aSai, aP[2][2])
     EndIf
-Return U_XoCartPosta(cNo, U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede), cRede)
+    aR := U_XoCartPosta(cNo, U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede), cRede)
+    aAdd(aR, nTaxa * (Len(aP[1]) * XO_TAM_ENT + nTam))
+Return aR
 
 // Entrega a tx assinada ao no: { codigo_de_erro, txid }.
 User Function XoCartPosta(cNo, aTx, cRede)

@@ -52,7 +52,14 @@
 #define XO_COM_CP_HASH    "000000123fb5690775390bb0c94f643d489beb38764adeac9438a18cfa02ab57"
 
 // Condicoes de gasto (PROTOCOLO.md): bloco a partir do qual valem na comunidade; 0 = nunca.
-#define XO_COM_COND_ALTURA 0
+// No mesmo bloco comeca a taxa: entradas - saidas vai para quem minera.
+#define XO_COM_COND_ALTURA 56000
+// Endereco da chave que sela blocos na comunidade (PROTOCOLO.md, Selo); "" = sem selo.
+#define XO_COM_SELO     "fbbf074a21d3718f6be9e687635b50a68c0a112a81fe6aceea7ea33d1c7c0985"
+#define XO_TAXA_MIN     100         // fatias por byte que o no exige (regra do no, nao do consenso)
+#define XO_TAXA_MAX     100000000   // teto por tx, no consenso: no que mente sobre o saldo nao faz a carteira queimar mais que 1 XOTVS
+#define XO_TAM_ENT      7250        // bytes de uma entrada comum assinada, com folga
+#define XO_TAM_SAI      82
 #define XO_COND_PREFIXO "C1="   // "=" no 3o caractere: nunca comeca uma chave publica em base64
 #define XO_COND_ALTS    4       // alternativas por condicao
 #define XO_COND_CHAVES  10      // chaves por alternativa
@@ -64,7 +71,7 @@
 #define C_SEG     3
 #define C_ENDS    4
 
-// Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese, aCheckpoints, nAlturaCondicoes }, ou Nil se XOTVS_REDE
+// Parametros da rede { cId, nJanela, nAlvo, nBitsMin, aGenese, aCheckpoints, nAlturaCondicoes, cEnderecoSelo }, ou Nil se XOTVS_REDE
 // nomeia rede desconhecida. "local" (testes e laboratorio): XOTVS_BITS (padrao 12) na
 // genese; sem reajuste, ou reajuste a cada XOTVS_JANELA blocos mirando XOTVS_ALVO
 // segundos (padrao 60) com piso de 4 bits. XOTVS_CONDICOES: altura das condicoes (sem ela, nunca).
@@ -85,10 +92,11 @@ User Function XoRede()
         EndIf
         If nJanela <= 0
             Return { "local-" + Num(nBits), 0, 0, nBits, { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} }, ;
-                U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")), Val(GetEnv("XOTVS_CONDICOES")) }
+                U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")), Val(GetEnv("XOTVS_CONDICOES")), AllTrim(GetEnv("XOTVS_SELO")) }
         EndIf
         Return { "local-" + Num(nBits) + "-" + Num(nJanela) + "-" + Num(nAlvo), nJanela, nAlvo, 4, ;
-            { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} }, U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")), Val(GetEnv("XOTVS_CONDICOES")) }
+            { 0, Replicate("0", 64), "20261206000000", nBits, SHA256(""), 0, {} }, U_XoCheckpoints(GetEnv("XOTVS_CHECKPOINTS")), ;
+            Val(GetEnv("XOTVS_CONDICOES")), AllTrim(GetEnv("XOTVS_SELO")) }
     EndIf
     If cRede == "comunidade"
         If Empty(XO_COM_BTC_HASH)
@@ -96,36 +104,53 @@ User Function XoRede()
         EndIf
         Return { "comunidade-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
             { 0, SHA256("charcutaria XOTVS | rede comunidade | bitcoin " + Num(XO_COM_BTC_ALTURA) + " | " + XO_COM_BTC_HASH), ;
-              XO_COM_TS, 24, SHA256(""), XO_COM_NONCE, {} }, { { XO_COM_CP_ALTURA, XO_COM_CP_HASH } }, XO_COM_COND_ALTURA }
+              XO_COM_TS, 24, SHA256(""), XO_COM_NONCE, {} }, { { XO_COM_CP_ALTURA, XO_COM_CP_HASH } }, XO_COM_COND_ALTURA, XO_COM_SELO }
     EndIf
     If !Empty(cRede) .And. cRede != "teste"
         Return Nil
     EndIf
 Return { "teste-1", XO_JANELA, XO_ALVO, XO_BITS_MIN, ;
-    { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} }, {}, 0 }
+    { 0, XO_GENESE_ANT, XO_GENESE_TS, XO_GENESE_BITS, SHA256(""), XO_GENESE_NONCE, {} }, {}, 0, "" }
 
 // Entradas e saidas de um pagamento de nValor para cDestino: junta as saidas de aU
 // ({txid, indice, valor, altura}) na ordem dada, pulando as de aGastos ("txid:indice", ja
-// gastas por tx pendente), e devolve o troco para cTroco. Nil se nao cobrir o valor.
-User Function XoPagamento(aU, aGastos, cDestino, nValor, cTroco)
+// gastas por tx pendente), e devolve o troco para cTroco. Nil se nao cobrir o valor e a taxa.
+// Taxa = nPorByte x tamanho: nTamEnt por entrada e nTamSai pelo resto. Sem nPorByte, nenhuma.
+User Function XoPagamento(aU, aGastos, cDestino, nValor, cTroco, nPorByte, nTamSai, nTamEnt)
+    Local nCusta := 0
     Local aEnt := {}
     Local aSai := {}
     Local nJunto := 0
     Local nI := Nil
+    If nPorByte == Nil
+        nPorByte := 0
+    EndIf
+    If nTamSai == Nil
+        nTamSai := 3 * XO_TAM_SAI
+    EndIf
+    If nTamEnt == Nil
+        nTamEnt := XO_TAM_ENT
+    EndIf
+    nCusta := nPorByte * nTamEnt
+    nValor += nPorByte * nTamSai
     For nI := 1 To Len(aU)
-        If nJunto >= nValor
+        If nJunto >= nValor .And. Len(aEnt) > 0
             Exit
+        EndIf
+        // Saida que nao paga a propria entrada so encareceria a tx.
+        If aU[nI][3] <= nCusta
+            Loop
         EndIf
         If aScan(aGastos, aU[nI][1] + ":" + Num(aU[nI][2])) > 0
             Loop
         EndIf
         aAdd(aEnt, { aU[nI][1], aU[nI][2], "", "" })
-        nJunto += aU[nI][3]
+        nJunto += aU[nI][3] - nCusta
     Next
     If nJunto < nValor
         Return Nil
     EndIf
-    aAdd(aSai, { nValor, cDestino })
+    aAdd(aSai, { nValor - nPorByte * nTamSai, cDestino })
     If nJunto > nValor
         aAdd(aSai, { nJunto - nValor, cTroco })
     EndIf
@@ -609,8 +634,12 @@ User Function XoAssina(aTx, cNome, cRede)
     Next
 Return { aEnt, aSai, aTx[TX_ALT] }
 
-User Function XoCoinbase(nAltura, cEndereco)
-Return { {}, { { U_XoRecompensa(nAltura), cEndereco } }, nAltura }
+User Function XoCoinbase(nAltura, cEndereco, nTaxas)
+    // Sem Default: no X-Polio 6.8.0 ele troca ate o valor informado.
+    If nTaxas == Nil
+        nTaxas := 0
+    EndIf
+Return { {}, { { U_XoRecompensa(nAltura) + nTaxas, cEndereco } }, nAltura }
 
 User Function XoGenese()
 Return U_XoRede()[5]
@@ -632,7 +661,8 @@ Return -1
 
 // Valida tx comum (nao coinbase) para um bloco na altura nAltura (sem ela, condicoes nao valem).
 // bBuscaUtxo(cTxid, nIndice) -> { nValor, cEndereco } | Nil
-User Function XoValidaTx(aTx, bBuscaUtxo, nAltura)
+// aTaxa (opcional) recebe a taxa da tx valida.
+User Function XoValidaTx(aTx, bBuscaUtxo, nAltura, aTaxa)
     Local aRefs := {}, nEnt := 0, nSai := 0, aU := Nil, cRef := Nil, cId := Nil, cErro := "", cDono := "", lCond := U_XoCondAtiva(nAltura), nI := Nil
     If Len(aTx[TX_ENT]) == 0
         Return "coinbase"
@@ -667,8 +697,11 @@ User Function XoValidaTx(aTx, bBuscaUtxo, nAltura)
         EndIf
         nEnt += aU[S_VALOR]
     Next
-    If nEnt != nSai
+    If nEnt < nSai .Or. (nEnt > nSai .And. !lCond)
         Return "soma"
+    EndIf
+    If nEnt - nSai > XO_TAXA_MAX
+        Return "taxa"
     EndIf
     cId := U_XoTxId(aTx)
     For nI := 1 To Len(aTx[TX_ENT])
@@ -685,6 +718,9 @@ User Function XoValidaTx(aTx, bBuscaUtxo, nAltura)
             Return "assinatura"
         EndIf
     Next
+    If aTaxa != Nil
+        aAdd(aTaxa, nEnt - nSai)
+    EndIf
 Return ""
 
 Static Function AssinaturaOk(cChave, cId, cAss)
@@ -734,6 +770,7 @@ Return ""
 // Valida bloco sobre aAnterior; bBuscaUtxo enxerga o UTXO ate aAnterior; nBits e a
 // dificuldade exigida nesta altura (U_XoBitsPara, em cadeia.prw).
 User Function XoValidaBloco(aB, aAnterior, bBuscaUtxo, nBits)
+    Local aTaxa := {}, nTaxas := 0
     Local aTxs := aB[B_TXS], aCb := Nil, aGastos := {}, cRef := Nil, cErro := Nil, nI := Nil, nJ := Nil
     cErro := U_XoValidaCabeca(aB, aAnterior, nBits)
     If !Empty(cErro)
@@ -743,8 +780,7 @@ User Function XoValidaBloco(aB, aAnterior, bBuscaUtxo, nBits)
         Return "coinbase"
     EndIf
     aCb := aTxs[1]
-    If Len(aCb[TX_ENT]) != 0 .Or. Len(aCb[TX_SAI]) != 1 .Or. aCb[TX_SAI][1][S_VALOR] != U_XoRecompensa(aB[B_ALT]) ;
-            .Or. aCb[TX_ALT] != aB[B_ALT]
+    If Len(aCb[TX_ENT]) != 0 .Or. Len(aCb[TX_SAI]) != 1 .Or. aCb[TX_ALT] != aB[B_ALT]
         Return "coinbase"
     EndIf
     For nI := 2 To Len(aTxs)
@@ -756,11 +792,16 @@ User Function XoValidaBloco(aB, aAnterior, bBuscaUtxo, nBits)
             aAdd(aGastos, cRef)
         Next
         // ponytail: saida criada no mesmo bloco nao pode ser gasta nele (vira "utxo")
-        cErro := U_XoValidaTx(aTxs[nI], bBuscaUtxo, aB[B_ALT])
+        cErro := U_XoValidaTx(aTxs[nI], bBuscaUtxo, aB[B_ALT], aTaxa)
         If !Empty(cErro)
             Return cErro
         EndIf
+        nTaxas += aTaxa[Len(aTaxa)]
     Next
+    // Exata, nem a mais nem a menos: o UTXO soma sempre o emitido.
+    If aCb[TX_SAI][1][S_VALOR] != U_XoRecompensa(aB[B_ALT]) + nTaxas
+        Return "coinbase"
+    EndIf
 Return ""
 
 Static Function Saidas(aTx)
@@ -806,3 +847,23 @@ Static Function EhHex64(c)
         EndIf
     Next
 Return .T.
+
+// Selo: "altura|hash|chave|assinatura", assinado pela chave da rede. Devolve { nAltura, cHash } ou Nil.
+User Function XoSeloLe(cTexto)
+    Local aP := Nil
+    If ValType(cTexto) != "C" .Or. Empty(U_XoRede()[8]) .Or. Len(cTexto) > XO_TAM_CHAVE + XO_TAM_ASS + 100
+        Return Nil
+    EndIf
+    aP := StrTokArr2(cTexto, "|", .T.)
+    If Len(aP) != 4 .Or. !EhNum(aP[1]) .Or. !EhHex64(aP[2]) .Or. !(U_XoEndereco(aP[3]) == U_XoRede()[8]) .Or. ;
+            !AssinaturaOk(aP[3], SeloId(Val(aP[1]), aP[2]), aP[4])
+        Return Nil
+    EndIf
+Return { Val(aP[1]), aP[2] }
+
+User Function XoSeloFaz(nAltura, cHash, cNome)
+Return Num(nAltura) + "|" + cHash + "|" + U_XoChavePub(cNome) + "|" + PQCSign(cNome, SeloId(nAltura, cHash))
+
+// "selo|" separa do id de transacao: uma assinatura nunca serve no lugar da outra.
+Static Function SeloId(nAltura, cHash)
+Return SHA256("selo|" + U_XoRede()[1] + "|" + Num(nAltura) + "|" + cHash)

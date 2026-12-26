@@ -14,8 +14,8 @@ sobe_no 1; sobe_no 2; R=$RAIZ; RAIZ=${XOTVS_NO3:-$RAIZ}; sobe_no 3; RAIZ=$R
 espera 40 "curl -s -m 2 $P1/utxos/$CA | grep -q ':5000000000:'" || falha "alice sem saldo"
 gera() { (cd "$RAIZ/testes" && XOTVS_MODO=$1 XOTVS_SAIDA="$TMP/$1.txt" XOTVS_NO=$P1 advplc run gera_txs.prw --db-path "$TMP/g.db"); }
 DE=$(gera abre | kv condicao); DE=${DE:-$CA}; python3 -I "$RAIZ/testes/estresse.py" txs "$TMP/abre.txt" http://$P1 > /dev/null
-q() { curl -s -m 20 "$1/utxos/$2" | grep -o ':12500000:' | wc -l; }
-t=0; while [ "$(q $P1 $DE)" != 400 ] && [ $t -lt 40 ]; do sleep 1; t=$((t + 1)); done; [ "$(q $P1 $DE)" = 400 ] || falha "saida nao foi partida em 400"
+q() { curl -s -m 20 "$1/utxos/$2" | grep -oE ':1[0-9]{7}:' | wc -l; }
+t=0; while [ "$(q $P1 $DE)" != 400 ] && [ $t -lt ${XOTVS_PRAZO:-40} ]; do sleep 1; t=$((t + 1)); done; [ "$(q $P1 $DE)" = 400 ] || falha "saida nao foi partida em 400"
 # espera a divisao ficar funda: numa troca de ramo a saida some por instantes
 A=$(st 1 altura); espera 40 "[ \$(curl -s -m 5 $P1/status | python3 -c 'import sys,json;print(int(json.load(sys.stdin)[\"altura\"]))') -ge $((A + 6)) ]"
 gera gasta; [ "$(wc -l < "$TMP/gasta.txt")" = 440 ] || falha "esperava 440 txs"
@@ -33,12 +33,12 @@ ok "400 de 400 saidas pagas em $(($(date +%s) - T0)) s: $(q $P1 $CB) a bob, $(q 
 wait $LER; echo "leitura no no 2 durante a carga:"; cat "$TMP/ler.txt"
 
 igual() { a=$(($(st 1 altura) - 3)); h=$(curl -s -m 9 $P1/bloco/$a | cksum); [ "$h" = "$(curl -s -m 9 $P2/bloco/$a | cksum)" ] && [ "$h" = "$(curl -s -m 9 $P3/bloco/$a | cksum)" ]; }
-t=0; until igual || [ $t -ge 40 ]; do sleep 1; t=$((t + 1)); done; igual || falha "nos em cadeias diferentes: $(st 1 altura) $(st 2 altura) $(st 3 altura)"
-t=0; until { pronto $P2 && pronto $P3; } || [ $t -ge 30 ]; do sleep 1; t=$((t + 1)); done
+t=0; until igual || [ $t -ge ${XOTVS_PRAZO:-40} ]; do sleep 1; t=$((t + 1)); done; igual || falha "nos em cadeias diferentes: $(st 1 altura) $(st 2 altura) $(st 3 altura)"
+t=0; until { pronto $P2 && pronto $P3; } || [ $t -ge ${XOTVS_PRAZO:-30} ]; do sleep 1; t=$((t + 1)); done
 pronto $P2 && pronto $P3 || falha "sem os 400 pagamentos: no 2 $(q $P2 $CB)+$(q $P2 $CC), no 3 $(q $P3 $CB)+$(q $P3 $CC)"
 echo "nos 2 e 3 completos ${t}s depois"
 ok "mesma cadeia e mesmos pagamentos nos tres nos (altura $a)"
-espera 20 "curl -s -m 5 $P1/status | grep -q '\"mempool\":0' && curl -s -m 5 $P2/status | grep -q '\"mempool\":0'" || falha "sobraram txs na mempool: $(st 1 mempool) $(st 2 mempool)"
+espera ${XOTVS_PRAZO:-20} "curl -s -m 5 $P1/status | grep -q '\"mempool\":0' && curl -s -m 5 $P2/status | grep -q '\"mempool\":0'" || falha "sobraram txs na mempool: $(st 1 mempool) $(st 2 mempool)"
 for n in 1 2 3; do para_no $n; done
 python3 -I - "$TMP" <<'PY' || falha "banco"
 import sqlite3, sys

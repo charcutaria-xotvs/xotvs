@@ -63,7 +63,7 @@ uma carteira de demonstração que recebeu 5 XOTVS da torneira.</sub>
 | Emissão máxima | 52 559 949,942184 XOTVS |
 | Pré-mineração | nenhuma |
 | Bloco | alvo de 60 s, até 500 transações |
-| Taxa | nenhuma |
+| Taxa | nenhuma até o bloco 56 000; depois, a partir de 100 fatias por byte (cerca de 0,0075 XOTVS por pagamento) |
 
 Supply para agregadores: `GET /supply/circulante`, `/supply/total` e `/supply/maximo`
 (texto puro) ou `GET /supply` (JSON).
@@ -153,7 +153,8 @@ de enviar outra transação da mesma carteira.
 
 ### Condições (multiassinatura, trava e troca)
 
-Desligadas na rede comunidade até o bloco de ativação ser anunciado; a carteira recusa antes disso.
+Na rede comunidade valem a partir do bloco 56 000 (por volta de 20 a 23 de janeiro de 2027), junto com a taxa; a
+carteira recusa antes disso. **Atualize o nó para a 2.3.1 ou mais nova até lá:** os anteriores se separam da rede.
 O formato está em [`PROTOCOLO.md`](PROTOCOLO.md), seção "Condições de gasto".
 
 ```sh
@@ -266,6 +267,7 @@ sh testes/rodar.sh               # unidade: núcleo, regras, reajuste, cadeia, r
 sh testes/cenario_no_unico.sh    # nó sozinho, lixo na rede, limites, reinício
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: token, origem, enviar, criar
+sh testes/cenario_selo.sh        # atacante com mais mineração contra um pagamento selado; regras da taxa
 sh testes/cenario_condicao.sh    # condições de gasto, inclusive com tokens
 sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e dia
 sh testes/cenario_checkpoint.sh  # ponto de controle: cadeia rival mais pesada recusada
@@ -283,6 +285,8 @@ sh testes/cenario_tres_nos.sh    # rede, partição, convergência, peer morto (
 ## Segurança
 
 Software novo e pequeno, sem auditoria externa. Não guarde nele nada que você não possa
-perder. A mineração ainda é pequena: quem alugar mais poder de cálculo que ela pode desfazer pagamentos
-com menos de 100 confirmações; acima disso, os nós que já viram o bloco não voltam atrás. Falhas: abra uma issue marcada como `seguranca` sem detalhes de exploração e
+perder. A mineração ainda é pequena: quem alugar mais poder de cálculo que ela pode desfazer os últimos
+minutos de pagamentos. Desde o nó 2.3.1, um bloco selado (veja `selado` em `/status` e Selo em
+[PROTOCOLO.md](PROTOCOLO.md)) não se desfaz; para valores maiores, espere o selo passar do bloco do
+pagamento. Falhas: abra uma issue marcada como `seguranca` sem detalhes de exploração e
 espere o contato pelo mesmo canal.

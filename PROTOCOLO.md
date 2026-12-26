@@ -14,7 +14,7 @@ dois divergirem, o documento vale e o código está errado.
 | Dificuldade | `bits`: nº de bits `0` no início do hash (SHA-256 lido como número de 256 bits) |
 | Esforço de um bloco | `2 ^ bits` |
 | Txs por bloco | no máximo 500 além da coinbase |
-| Taxa de transação | nenhuma: entradas = saídas |
+| Taxa de transação | nenhuma até o bloco 56 000 da `comunidade-1` (entradas = saídas); depois, entradas - saídas, para quem minera (ver Taxa) |
 
 ## Redes
 
@@ -165,9 +165,54 @@ O que isso não cobre: os últimos 100 blocos (cerca de 1 h 50 min) e um nó nov
 partir do último ponto de controle. Se a rede ficar partida ao meio por mais de 100 blocos, os lados não se
 juntam sozinhos: num deles, pare o nó, apague o banco e sincronize de novo.
 
+### Selo
+
+**Ligado na `comunidade-1` desde o nó 2.3.1.** A chave que sela é da charcutaria e tem o endereço
+`fbbf074a21d3718f6be9e687635b50a68c0a112a81fe6aceea7ea33d1c7c0985` (`XO_COM_SELO`). Nós 2.2.2 continuam na
+mesma rede, sem essa proteção. Quem não quiser confiar nela põe `"selo": false` no config do seu nó.
+
+A mineração da rede é pequena: uma placa de vídeo a supera, e nenhuma regra só de esforço impede quem a tem de
+refazer os últimos blocos. O selo resolve isso como outras moedas pequenas já fizeram: um nó assina, a cada
+ciclo, o bloco que tem 2 por cima e que outro nó confirma estar na cadeia. Bloco selado não se desfaz, tenha o
+ramo rival o esforço que tiver, e quem estava em outro ramo passa para o selado.
+
+```
+SELO = altura | hash | chave_pub | assinatura
+assinatura de SHA256("selo|" + rede + "|" + altura + "|" + hash)
+```
+
+- Circula por `GET /selo`; `/status` traz `selado` (altura). Cada nó confere a assinatura antes de aceitar.
+- Só avança: um selo que contrarie o anterior é recusado, venha de quem vier. A chave não cria moedas, não gasta
+  as de ninguém e não torna válido um bloco inválido.
+- Se o nó que sela parar, a rede continua, protegida pela regra dos 100 blocos.
+- **É um ponto central de confiança.** Quem tem a chave escolhe entre ramos válidos ainda não selados; com ela
+  isolada da rede, a volta pode desfazer blocos que os outros mineraram nesse tempo. O caminho é trocar uma chave por
+  M de N quando houver mineradores independentes. Quem não quiser seguir selos usa `"selo": false` no config.
+- Config de quem sela: `"selo": "nome da chave"`.
+
+O selo não impede que um atacante com mais mineração faça os blocos seguintes e deixe transações de fora.
+
+## Taxa
+
+Começa no mesmo bloco das condições de gasto; na `comunidade-1`, **bloco 56 000**. Assim, há
+uma só mudança de regra.
+
+- **Consenso:** entradas >= saídas; a diferença é a taxa e não passa de 1 XOTVS por transação (`taxa`). A coinbase vale
+  exatamente recompensa + taxas do bloco (`coinbase`). Nenhuma moeda é criada ou destruída: o total emitido não muda.
+- **Por que há teto:** a assinatura não cobre o valor das entradas, que a carteira ouve do nó. Um nó mentiroso faria a
+  carteira entregar o resto como taxa; o teto limita a perda.
+- **Regra do nó:** mínimo de 100 fatias por byte (`taxa_baixa`): cerca de 0,0075 XOTVS num pagamento comum. A fila e o
+  bloco seguem a taxa por byte; com a fila cheia, sai a menor.
+- **Preço do momento:** `taxa` em `/status` (fatias por byte; 0 = ainda não vale). Com mais de um bloco na fila, é a que
+  passa na frente da última que caberia. A carteira usa esse valor e mostra `taxa=`.
+- Transação sem taxa que estiver na fila na hora da ativação é descartada; envie de novo.
+
+Com o tempo a recompensa cai pela metade a cada 525 600 blocos: a taxa é o que continuará pagando quem minera.
+
 ## Condições de gasto
 
-**Desligadas na `comunidade-1`** (`XO_COM_COND_ALTURA` = 0) até haver um bloco de ativação anunciado.
+**Valem a partir do bloco 56 000 da `comunidade-1`** (`XO_COM_COND_ALTURA`), por volta de 20 a 23 de janeiro de 2027,
+junto com a taxa. Nó anterior ao 2.3.1 se separa da rede no primeiro bloco que tiver taxa ou condição: atualize antes.
 Antes dele, gastar por condição é recusado com `endereco`, como sempre foi. Não envie moedas para o
 endereço de uma condição antes da ativação: elas ficam presas até lá.
 
@@ -210,7 +255,7 @@ HTTP/JSON. Peer é `host:porta` (HTTP) ou `https://host[:porta]`.
 
 | Rota | Faz |
 |---|---|
-| `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `condicoes` (altura em que passam a valer; 0 = desligadas), `peers`, `mempool`, `fila` |
+| `GET /status` | `rede`, `versao`, `altura`, `hash`, `esforco`, `bits`, `proximos_bits`, `recompensa`, `condicoes` (altura em que passam a valer; 0 = desligadas), `taxa`, `final`, `selado`, `peers`, `mempool`, `fila` |
 | `GET /blocos?desde=N&bytes=B` | até 50 blocos da cadeia ativa a partir da altura N, separados por vírgula, somando até B bytes (padrão e teto 16 MB; sempre ao menos um bloco). Menos de 50 não quer dizer fim: só a resposta vazia |
 | `GET /bloco/{altura}` | `altura`, `hash` e `bloco` (o texto do bloco) |
 | `POST /bloco`, `POST /tx` | `{"bloco"\|"tx": texto, "origem": peer}`; vão para a fila (`ocupado` com 2000 itens ou falha ao gravar; `tamanho` para tx acima de 1 MB, política do nó) |
@@ -235,7 +280,7 @@ rede só por essa sincronização. A mempool guarda até 5000 txs; cheia, sai a 
 nova é recusada (`cheia`). Prioridade = valor gasto x blocos parado / tamanho; é também a ordem de entrada
 no bloco. São escolhas do nó, não do consenso, como o limite de 1000 saídas por tx (`tamanho`).
 
-Como não há taxa, o que limita o lixo é a idade das moedas: os primeiros 250 kB de cada bloco que o nó monta
+Enquanto não há taxa, o que limita o lixo é a idade das moedas: os primeiros 250 kB de cada bloco que o nó monta
 são de qualquer transação; daí até 1 MB, só entram as de prioridade 20 000 000 ou mais (1 XOTVS parado por um
 dia numa transação de 7 kB). É regra de quem monta o bloco: blocos de outros nós não são recusados por isso.
 

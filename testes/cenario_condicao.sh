@@ -14,7 +14,7 @@ if [ "$(printf '%s\n' "$ana" "$bia" | LC_ALL=C sort | head -1)" = "$ana" ]; then
 C2="C1=2=0=0=$O"; CT="C1=1=0=$H=$bia/1=90=0=$ana"
 E2=$(gasta "$C2" "" "" "" "" | kv endereco); ET=$(gasta "$CT" "" "" "" "" | kv endereco)
 espera 40 "curl -s http://127.0.0.1:18801/utxos/$ana | grep -q ,"
-P=$(cd "$RAIZ" && XOTVS_ACAO=pagar XOTVS_CARTEIRA=ana XOTVS_PAGAMENTOS="$E2:700,$ET:900" XOTVS_NO=127.0.0.1:18801 advplc run carteira.prw --db-path "$TMP/c.db" 2>&1)
+P=$(cd "$RAIZ" && XOTVS_ACAO=pagar XOTVS_CARTEIRA=ana XOTVS_PAGAMENTOS="$E2:70000000,$ET:90000000" XOTVS_NO=127.0.0.1:18801 advplc run carteira.prw --db-path "$TMP/c.db" 2>&1)
 echo "$P" | grep -q '^enviado=' || falha "pagar as condicoes: $P"
 tem 2 "$E2" 30 && tem 2 "$ET" 30 || falha "condicoes nao receberam"
 if [ "$(st 1 altura)" -lt 22 ]; then
@@ -30,21 +30,21 @@ tem 1 "$caio" 30 && tem 2 "$caio" 30 || falha "2 de 2 nao foi paga"
 ok "2 de 2: uma assinatura nao basta, duas pagam, nos dois nos"
 [ "$(st 1 altura)" -lt 88 ] || falha "rede rapida demais para testar a trava"
 gasta "$CT" 2 0 ana "$dora" > /dev/null; sleep 2
-curl -s http://127.0.0.1:18802/utxos/$ET | grep -q ':900:' || falha "devolucao antes da altura 90"
+curl -s http://127.0.0.1:18802/utxos/$ET | grep -q ':90000000:' || falha "devolucao antes da altura 90"
 ok "trava: devolucao antes da altura nao passa"
 gasta "$CT" 1 "$SEG" bia "$dora" > /dev/null
 tem 1 "$dora" 30 && tem 2 "$dora" 30 || falha "troca por segredo nao foi paga"
 ok "troca: quem revela o segredo recebe"
 # Pela carteira: propor, conferir, assinar um de cada vez; a proposta anda por arquivo.
 c() { (cd "$RAIZ" && XOTVS_ACAO=$1 XOTVS_CARTEIRA=$2 XOTVS_NO=127.0.0.1:18801 XOTVS_CONDICAO=$C3 XOTVS_ARQUIVO="$TMP/p.txt" XOTVS_CONFERE=${3:-} \
-    XOTVS_DESTINO=$dora XOTVS_VALOR=300 XOTVS_PAGAMENTOS="${E3:-}:1000" advplc run carteira.prw --db-path "$TMP/c.db" 2>&1); }
+    XOTVS_DESTINO=$dora XOTVS_VALOR=30000000 XOTVS_PAGAMENTOS="${E3:-}:100000000" advplc run carteira.prw --db-path "$TMP/c.db" 2>&1); }
 C3="C1=2=0=0=$(printf '%s\n' "$ana" "$bia" "$caio" | LC_ALL=C sort | paste -sd=)"
 E3=$(c condicao ana | kv endereco_condicao); [ ${#E3} = 64 ] || falha "endereco da condicao: $E3"
 espera 30 "curl -s http://127.0.0.1:18801/status | grep -q '\"mempool\":0'"
 c pagar ana | grep -q ^enviado= || falha "pagar a condicao"
 tem 1 "$E3" 30 || falha "condicao da carteira nao recebeu"
 R=$(c propor ana); echo "$R" | grep -q ^proposta= || falha "propor: $R"
-R=$(c assinar bia); echo "$R" | grep -q "^paga=300:$dora" && echo "$R" | grep -q '^erro=confira' || falha "assinar sem conferir: $R"
+R=$(c assinar bia); echo "$R" | grep -q "^paga=30000000:$dora" && echo "$R" | grep -q '^erro=confira' || falha "assinar sem conferir: $R"
 I=$(echo "$R" | kv confere)
 c assinar dora "$I" | grep -q '^erro=fora_da_condicao' || falha "quem nao esta na condicao assinou"
 c assinar bia "$I" | grep -q '^assinaturas=1 de 2' || falha "primeira assinatura"
@@ -58,7 +58,7 @@ PY
 c assinar caio "$I" | grep -q '^erro=entrada_estranha' || falha "assinou proposta com moeda da propria carteira escondida"
 cp "$TMP/bom.txt" "$TMP/p.txt"
 R=$(c assinar caio "$I"); echo "$R" | grep -q "^enviado=$I" || falha "segunda assinatura: $R"
-espera 30 "curl -s http://127.0.0.1:18802/utxos/$dora | grep -q ':300:'" && espera 5 "curl -s http://127.0.0.1:18802/utxos/$E3 | grep -q ':700:'" || falha "2 de 3 pela carteira nao foi paga"
+espera 30 "curl -s http://127.0.0.1:18802/utxos/$dora | grep -q ':30000000:'" && espera 5 "curl -s http://127.0.0.1:18802/utxos/$E3 | grep -qE ':6[0-9]{7}:'" || falha "2 de 3 pela carteira nao foi paga"
 ok "carteira: 2 de 3 proposta, conferida, assinada e paga; troco volta a condicao; proposta com moeda alheia recusada"
 # Tokens de uma condicao: emitidos por ana, enviados a ela, tirados com duas assinaturas.
 t() { (cd "$RAIZ" && XOTVS_ACAO=$1 XOTVS_CARTEIRA=$2 XOTVS_NO=127.0.0.1:18801 XOTVS_CONDICAO=$C3 XOTVS_ARQUIVO="$TMP/t.txt" XOTVS_SIMBOLO=VALE \

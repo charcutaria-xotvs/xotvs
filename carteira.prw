@@ -61,7 +61,7 @@ User Function Carteira()
             Erro("no_indisponivel")
         EndIf
         ConOut("saldo=" + Num(U_XoCartSoma(aU)))
-        ConOut("confirmado=" + Num(U_XoCartConfirmado(aU, oSt["altura"])))
+        ConOut("confirmado=" + Num(U_XoCartConfirmado(aU, oSt)))
         Return
     EndIf
     If cAcao == "condicao"
@@ -117,6 +117,9 @@ User Function Carteira()
         Erro(aR[1])
     EndIf
     ConOut("enviado=" + aR[2])
+    If Len(aR) > 2 .And. aR[3] > 0
+        ConOut("taxa=" + Num(aR[3]))
+    EndIf
     If cAcao == "emitir"
         ConOut("id_token=" + U_XoTokId(aR[2]))
     EndIf
@@ -153,6 +156,9 @@ Static Function Propoe(cNo, cCond, cDestino, cValor)
     Local aSai := Nil
     Local aT := Nil
     Local aP := Nil
+    Local oSt := U_XoCartStatus(cNo)
+    Local aAlts := U_XoCondLe(cCond)
+    Local nM := 0
     Local nI := Nil
     If !DestinoOk(cDestino)
         Erro("destino_invalido")
@@ -174,10 +180,15 @@ Static Function Propoe(cNo, cCond, cDestino, cValor)
     If !EhNum(cValor) .Or. Val(cValor) <= 0
         Erro("valor_invalido")
     EndIf
-    If aU == Nil
+    If aU == Nil .Or. oSt == Nil
         Erro("no_indisponivel")
     EndIf
-    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, cDestino, Val(cValor), U_XoDono(cCond))
+    // Quem assina escolhe a alternativa depois: taxa pela que pede mais assinaturas.
+    For nI := 1 To Len(aAlts)
+        nM := Max(nM, aAlts[nI][C_M])
+    Next
+    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, cDestino, Val(cValor), U_XoDono(cCond), U_XoCartTaxa(oSt), 4 * XO_TAM_SAI, ;
+        Len(cCond) + nM * XO_TAM_ENT + 150)
     If aP == Nil
         Erro("saldo_insuficiente")
     EndIf
@@ -211,6 +222,7 @@ Static Function AssinaCond(cNo, cNome, cEnd)
     Local aPares := {}
     Local nAlt := 0
     Local nTam := XO_TAM_CHAVE + XO_TAM_ASS
+    Local nTaxa := 0
     Local cErro := ""
     Local aR := Nil
     Local nI := Nil
@@ -229,11 +241,14 @@ Static Function AssinaCond(cNo, cNome, cEnd)
                 aScan(aU, {|x| x[1] == aTx[TX_ENT][nI][E_TXID] .And. x[2] == aTx[TX_ENT][nI][E_IDX] }) == 0
             Erro("entrada_estranha")
         EndIf
+        nTaxa += aU[aScan(aU, {|x| x[1] == aTx[TX_ENT][nI][E_TXID] .And. x[2] == aTx[TX_ENT][nI][E_IDX] })][3]
     Next
     cId := U_XoTxId(aTx, oSt["rede"])
     For nI := 1 To Len(aTx[TX_SAI])
         ConOut("paga=" + Num(aTx[TX_SAI][nI][S_VALOR]) + ":" + aTx[TX_SAI][nI][S_END])
+        nTaxa -= aTx[TX_SAI][nI][S_VALOR]
     Next
+    ConOut("taxa=" + Num(nTaxa))
     // Comando de token parece um endereco qualquer: quem assina precisa ver o que ele faz.
     aP := U_XoTokComando(aTx)
     If aP != Nil

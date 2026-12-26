@@ -5,7 +5,7 @@
 #include "tokens.prw"
 #include "indice.prw"
 
-#define XO_VERSAO    "2.2.2"
+#define XO_VERSAO    "2.3.1"
 #define XO_MAX_PEERS 64
 #define XO_MAX_FILA  2000
 #define XO_MAX_FILA_BYTES 67108864   // 64 MiB: 2000 itens de 2 MB lotariam o disco
@@ -121,9 +121,19 @@ User Function XoRStatus(oParam)
     jRet["proximos_bits"] := U_XoBitsPara(aB)
     jRet["recompensa"] := U_XoRecompensa(aTopo[1] + 1)
     jRet["condicoes"] := U_XoRede()[7]
+    jRet["taxa"] := U_XoTaxa()
+    jRet["final"] := U_XoFinal()
+    jRet["selado"] := U_XoSelado()[1]
     jRet["peers"] := Conta("peers")
     jRet["mempool"] := Conta("mempool")
     jRet["fila"] := Conta("fila")
+Return Aberta(jRet)
+
+// Ultimo selo aplicado (PROTOCOLO.md, Selo); vazio se nao ha.
+@Get("/selo")
+User Function XoRSelo(oParam)
+    Local jRet := JsonObject():New()
+    jRet["selo"] := U_XoSelado()[2]
 Return Aberta(jRet)
 
 @Get("/blocos")
@@ -564,6 +574,19 @@ Static Function AplicaItem(cTipo, cTexto, cOrigem, aLote, cEu)
         EndIf
         Return
     EndIf
+    If cTipo == "selar"
+        U_XoSelar(cTexto, LeConfig(GetEnv("XOTVS_CONFIG"))["selo"])
+        Return
+    EndIf
+    If cTipo == "selo"
+        cRes := U_XoSela(cTexto)
+        If cRes == "orfao"
+            TCSqlExec("UPDATE peers SET esforco = -1 WHERE endereco = '" + cOrigem + "'")
+        ElseIf !(cRes $ "aceito,conhecido")
+            ConOut("selo recusado (" + cRes + "), de " + cOrigem)
+        EndIf
+        Return
+    EndIf
     cRes := U_XoAceitaBloco(cTexto)
     // "baixa": bloco buscado por XoBaixa; repassar cada um numa sincronizacao longa inundaria os peers.
     If cTipo == "baixa"
@@ -615,6 +638,7 @@ User Function XoConsulta(cPeer, cEu)
         Return
     EndIf
     U_XoFinaliza(oJ["hash"])
+    Selos(cPeer, oJ)
     TCSqlExec("UPDATE peers SET falhas = 0, esforco = " + Num(Max(0, Min(oJ["esforco"], 9000000000000000))) + cOnde)
     If !Empty(cEu)
         FWHttpPost(U_XoUrl(cPeer) + "/peers", '{"peer":"' + cEu + '"}', "application/json")
@@ -625,6 +649,28 @@ User Function XoConsulta(cPeer, cEu)
             AdicionaPeer(aDeles[nI], cEu)
         EndIf
     Next
+Return
+
+// Busca o selo do peer, se for mais novo que o nosso, e, no no que sela ("selo": nome da chave), pede ao
+// job principal para selar perto de onde o peer esta. Nessa ordem: quem perdeu o banco aprende o proprio
+// ultimo selo antes de assinar outro. "selo": false no config = este no nao segue selos.
+Static Function Selos(cPeer, oSt)
+    Local oCfg := LeConfig(GetEnv("XOTVS_CONFIG"))
+    Local oJ := JsonObject():New()
+    Local lNovo := .F.
+    If Empty(U_XoRede()[8]) .Or. oCfg["selo"] == .F.
+        Return
+    EndIf
+    lNovo := ValType(oSt["selado"]) == "N" .And. oSt["selado"] > U_XoSelado()[1]
+    If lNovo .And. FWHttpGet(U_XoUrl(cPeer) + "/selo") == 200
+        oJ:FromJson(FWHttpBody())
+        // Conferido ja aqui: selo falso nao ocupa a fila.
+        If U_XoSeloLe(oJ["selo"]) != Nil
+            Enfileira("selo", oJ["selo"], cPeer)
+        EndIf
+    ElseIf !lNovo .And. ValType(oCfg["selo"]) == "C" .And. ValType(oSt["hash"]) == "C" .And. EhHex64(oSt["hash"])
+        Enfileira("selar", oSt["hash"], "")
+    EndIf
 Return
 
 // Se nenhum download corre, comeca um com quem diz ter mais esforco que nos: antes os do config,
@@ -740,7 +786,9 @@ User Function XoBaixa(cPeer, nDisse)
     While lSegue .And. Abs(Seconds() - nIni) < XO_BAIXA .And. Abs(Seconds() - nNova) < XO_SEM_NOVA
         PutGlbValue("XO_BAIXA", cValToChar(Seconds()))
         aT := BlocosDoPeer(cPeer, nDesde)
-        If Len(aT) == 0
+        // Lista vazia antes de encaixar: o topo dele fica abaixo de onde comecamos (ramo selado mais curto
+        // que o do atacante, por exemplo). Recua como em qualquer bloco que nao encaixa.
+        If aT == Nil .Or. (Len(aT) == 0 .And. lLiga)
             Exit
         EndIf
         For nI := 1 To Len(aT)
@@ -816,10 +864,11 @@ Static Function Aplicado(cHash)
     EndDo
 Return TemBloco(cHash)
 
+// Nil se o peer nao respondeu; {} se nao tem bloco dali para cima.
 Static Function BlocosDoPeer(cPeer, nDesde)
     Local oJ := JsonObject():New()
     If FWHttpGet(U_XoUrl(cPeer) + "/blocos?desde=" + Num(nDesde) + "&bytes=" + Num(XO_LOTE_PEDE)) != 200
-        Return {}
+        Return Nil
     EndIf
     oJ:FromJson(FWHttpBody())
     If ValType(oJ["blocos"]) != "C" .Or. Empty(oJ["blocos"])
@@ -832,8 +881,10 @@ Return StrTokArr2(oJ["blocos"], ",", .T.)
 Static Function Candidato(cMinerador)
     Local aTopo := U_XoTopo()
     Local aAnt := U_XoCabecaTopo()
-    Local aTxs := { U_XoCoinbase(aTopo[1] + 1, cMinerador) }
-    Local aMem := U_XoMempool(100)
+    Local aTxs := { Nil }
+    Local aTaxas := {}
+    Local aMem := U_XoMempool(XO_BLOCO_TXS, aTaxas)
+    Local nTaxas := 0
     Local nBytes := 0
     Local nTx := 0
     Local nI := Nil
@@ -841,9 +892,11 @@ Static Function Candidato(cMinerador)
         nTx := Len(U_XoTxTexto(aMem[nI]))
         If nBytes + nTx <= XO_MAX_CAND
             nBytes += nTx
+            nTaxas += aTaxas[nI]
             aAdd(aTxs, aMem[nI])
         EndIf
     Next
+    aTxs[1] := U_XoCoinbase(aTopo[1] + 1, cMinerador, nTaxas)
 Return { aTopo[1] + 1, aTopo[2], U_XoTimestamp(aAnt), U_XoBitsPara(aAnt), U_XoRaizTx(aTxs), 0, aTxs }
 
 // ---------------------------------------------------------------- apoio
@@ -957,7 +1010,7 @@ Static Function PagaTorneira(cEnd, cEu)
     If oT == Nil .Or. U_XoTokEhDado(cEnd)
         Return
     EndIf
-    aP := U_XoPagamento(U_XoUtxosDe(oT["endereco"]), U_XoGastosMempool(), cEnd, oT["valor"], oT["endereco"])
+    aP := U_XoPagamento(U_XoUtxosDe(oT["endereco"]), U_XoGastosMempool(), cEnd, oT["valor"], oT["endereco"], U_XoTaxa())
     If aP == Nil
         ConOut("torneira sem saldo livre para " + cEnd)
         Return

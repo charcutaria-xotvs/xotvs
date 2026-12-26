@@ -43,7 +43,8 @@ curl -s -m 5 $N1/tx/$X | python3 -c "
 import sys,json;d=json.load(sys.stdin);s=d['saidas'].split(',')
 assert d['ok'] and s[:2]==['100000000:$CB','250:$CC'] and s[2].endswith('$CA') and d['n_saidas']==3 and d['confirmacoes']>=1, d
 e=[int(x.split(':')[2]) for x in d['entradas'].split(',')]
-assert sum(e)==sum(int(x.split(':')[0]) for x in s) and len(d['horario'])==14, d" || falha "tx: $(curl -s -m 5 $N1/tx/$X)"
+taxa=sum(e)-sum(int(x.split(':')[0]) for x in s)
+assert (0<taxa<=100000000 if '${XOTVS_CONDICOES:-}' else taxa==0) and len(d['horario'])==14, d" || falha "tx: $(curl -s -m 5 $N1/tx/$X)"
 curl -s -m 5 $N1/historico/$CB | grep -q ":$X:100000000:0" || falha "historico de bob: $(curl -s -m 5 $N1/historico/$CB)"
 curl -s -m 5 $N2/utxos/$CC | grep -q ':250:' || espera 20 "curl -s -m 5 $N2/utxos/$CC | grep -q ':250:'" || falha "no 2 nao viu o pagamento"
 ok "um pagamento, dois destinos: /tx e /historico conferem"

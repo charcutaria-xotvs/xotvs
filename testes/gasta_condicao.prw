@@ -26,6 +26,9 @@ User Function GastaCondicao()
         aAdd(aEnt, { aP[1], Val(aP[2]), cCond, "" })
         nSoma += Val(aP[3])
     Next
+    FWHttpGet("http://" + cNo + "/status")
+    oJ:FromJson(FWHttpBody())
+    nSoma -= oJ["taxa"] * Len(aEnt) * (Len(cCond) + 150 + Len(aQuem) * XO_TAM_ENT)
     aTx := { aEnt, { { nSoma, GetEnv("XOTVS_DESTINO") } }, 0 }
     cProva := GetEnv("XOTVS_ALT") + "=" + GetEnv("XOTVS_SEGREDO") + "="
     For nI := 1 To Len(aQuem)

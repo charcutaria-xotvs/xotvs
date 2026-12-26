@@ -9,7 +9,9 @@ User Function GeraTxs()
     Local cEu := U_XoEndereco(U_XoChavePub("alice"))
     Local cB := U_XoEndereco(U_XoChavePub("bob"))
     Local cC := U_XoEndereco(U_XoChavePub("carol"))
-    Local cRede := U_XoCartStatus(cNo)["rede"]
+    Local oSt := U_XoCartStatus(cNo)
+    Local cRede := oSt["rede"]
+    Local nTaxa := U_XoCartTaxa(oSt) * 2 * (XO_TAM_ENT + 400)
     Local aU := U_XoCartUtxos(cNo, cEu)
     Local lAbre := GetEnv("XOTVS_MODO") == "abre"
     Local aSai := {}
@@ -28,16 +30,18 @@ User Function GeraTxs()
     EndIf
     If lAbre
         For nI := 1 To 400
-            aAdd(aSai, { 12500000, cDe })
+            aAdd(aSai, { 12400000, cDe })
         Next
+        // Troco: o que sobra da recompensa menos a taxa desta tx (7 kB + 401 saidas).
+        aAdd(aSai, { aU[1][3] - 400 * 12400000 - U_XoCartTaxa(oSt) * 45000, cEu })
         cT := U_XoTxTexto(U_XoAssina({ { { aU[1][1], aU[1][2], "", "" } }, aSai, 0 }, "alice", cRede)) + Chr(10)
     Else
         For nI := 1 To Len(aU)
-            If aU[nI][3] == 12500000
+            If aU[nI][3] == 12400000
                 nQ++
-                cT += Assinada({ { { aU[nI][1], aU[nI][2], "", "" } }, { { aU[nI][3], cB } }, 0 }, cCond, cEu, cC, cRede) + Chr(10)
+                cT += Assinada({ { { aU[nI][1], aU[nI][2], "", "" } }, { { aU[nI][3] - nTaxa, cB } }, 0 }, cCond, cEu, cC, cRede) + Chr(10)
                 If nQ > 360
-                    cT += Assinada({ { { aU[nI][1], aU[nI][2], "", "" } }, { { aU[nI][3], cC } }, 0 }, cCond, cEu, cC, cRede) + Chr(10)
+                    cT += Assinada({ { { aU[nI][1], aU[nI][2], "", "" } }, { { aU[nI][3] - nTaxa, cC } }, 0 }, cCond, cEu, cC, cRede) + Chr(10)
                 EndIf
             EndIf
         Next

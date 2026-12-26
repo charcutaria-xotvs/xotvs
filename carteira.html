@@ -109,9 +109,10 @@
     <section>
       <div class="saldo">
         <div><small>Saldo</small><b id="saldo">…</b></div>
-        <div><small>Confirmado (6 blocos)</small><b id="confirmado">…</b></div>
+        <div><small>Confirmado (6 blocos ou selo)</small><b id="confirmado">…</b></div>
       </div>
-      <p class="nota">Um pagamento recebido vale como firme depois de 6 confirmações, cerca de 6 minutos.</p>
+      <p class="nota">Um pagamento recebido vale como firme depois de 6 confirmações, cerca de 6 minutos.
+        <span id="n-taxa" hidden>Cada envio paga uma taxa a quem minera: cerca de <b id="v-taxa"></b> XOTVS agora, mais se juntar muitos recebimentos.</span></p>
     </section>
 
     <section>
@@ -238,7 +239,9 @@ const $ = id => document.getElementById(id);
 const erros = {
   acesso: "Abra a carteira pelo link com # que o terminal do sh carteira.sh mostrou. Se a carteira foi fechada e reaberta, use o link novo: o antigo deixa de valer.",
   no_indisponivel: "O nó não respondeu. Confira a conexão e tente de novo.",
-  saldo_insuficiente: "Saldo insuficiente.",
+  saldo_insuficiente: "Saldo insuficiente para o valor e a taxa da rede.",
+  taxa_baixa: "A taxa ficou abaixo do que o nó pede agora. Tente de novo.",
+  taxa: "A taxa passaria do teto de 1 XOTVS. Envie um valor menor, em partes.",
   destino_invalido: "Endereço de destino inválido.",
   valor_invalido: "Valor inválido.",
   chave: "Não foi possível usar a chave. A senha digitada ao abrir a carteira está certa?",
@@ -297,6 +300,8 @@ async function atualiza() {
   if (temChave) {
     $("endereco").textContent = estado.endereco;
     $("saldo").textContent = emXotvs(estado.saldo);
+    $("n-taxa").hidden = !(estado.taxa > 0);
+    $("v-taxa").textContent = emXotvs(estado.taxa || 0);
     $("confirmado").textContent = emXotvs(estado.confirmado);
     desenhaQr();
   }

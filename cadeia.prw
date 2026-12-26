@@ -6,8 +6,10 @@
 #define XO_FUTURO      600      // segundos: bloco adiantado congela o horario dos seguintes e distorce o reajuste
 #define XO_MAX_MEMPOOL 5000
 #define XO_FINAL       100      // bloco com tantos por cima, e confirmado por outro no, nao se desfaz mais
+#define XO_BLOCO_TXS   100      // txs que este no poe num bloco (o consenso aceita XO_MAX_TXS)
 #define XO_LIVRE       250000   // bytes do bloco abertos a qualquer tx; dai em diante, so com XO_PRIO
 #define XO_PRIO        20000000 // 1 XOTVS parado 1 dia numa tx de 7 kB: 100000000 x 1440 / 7200
+#define XO_SELA        2        // blocos por cima do que recebe o selo: disputas comuns de topo ja passaram
 #define XO_DESFAZ      1000     // blocos do topo que podem ser desfeitos sem refazer a cadeia inteira
 // So o cabecalho do texto de um bloco (ate o primeiro ~): um bloco cheio passa de 1 MB.
 #define XO_SQL_CABECA  "substr(texto, 1, instr(texto || '~', '~') - 1)"
@@ -51,6 +53,7 @@ User Function XoBancoInicia()
     EndIf
     // Colunas da 2.2.2 (se ja existem, o comando so falha).
     TCSqlExec("ALTER TABLE mempool ADD COLUMN prio REAL DEFAULT 0")
+    TCSqlExec("CREATE INDEX IF NOT EXISTS mempool_prio ON mempool (prio)")
     TCSqlExec("ALTER TABLE peers ADD COLUMN esforco INTEGER DEFAULT 0")
     TCSqlExec("ALTER TABLE peers ADD COLUMN fixo INTEGER DEFAULT 0")
     TCSqlExec("ALTER TABLE peers ADD COLUMN mentiu INTEGER DEFAULT 0")
@@ -169,6 +172,73 @@ User Function XoFinal()
     EndIf
 Return Val(cValToChar(aR[1]["V"]))
 
+// { nAltura, cTexto } do ultimo selo aplicado; { -1, "" } se nenhum.
+User Function XoSelado()
+    Local cSelo := Config("selo")
+    If Empty(cSelo)
+        Return { -1, "" }
+    EndIf
+Return { Val(Left(cSelo, At("|", cSelo) - 1)), cSelo }
+
+// Aplica um selo: o bloco selado fica na cadeia, tenha o esforco que tiver o ramo rival. Um selo so
+// avanca: nem a chave roubada desfaz o que ja foi selado. "aceito", "conhecido", "orfao" (falta baixar o
+// ramo dele) ou codigo de erro. So o job principal chama.
+// ponytail: uma chave so. Com mineradores de fora, trocar por M de N chaves (U_XoCondErro ja confere).
+User Function XoSela(cTexto)
+    Local aS := Nil
+    Local nAntes := U_XoSelado()[1]
+    Local aR := Nil
+    // Barato primeiro: a assinatura so de selo mais novo.
+    If ValType(cTexto) != "C" .Or. Val(Left(cTexto, At("|", cTexto + "|") - 1)) <= nAntes
+        Return "conhecido"
+    EndIf
+    aS := U_XoSeloLe(cTexto)
+    If aS == Nil
+        Return "selo"
+    EndIf
+    aR := TCSqlQuery("SELECT 1 AS X FROM blocos WHERE hash = '" + aS[2] + "' AND altura = " + Num(aS[1]))
+    If Len(aR) == 0
+        // O selo e autentico: o que o "final" por confirmacao guardou acima do ultimo selo nao pode
+        // impedir o ramo certo de entrar. Enquanto pendente, XoFinaliza nao age.
+        Anota("pendente", aS[2])
+        Anota("final", Num(nAntes))
+        Return "orfao"
+    EndIf
+    If !NaCadeia(aS[2])
+        Anota("final", Num(nAntes))
+        aR := TCSqlQuery("WITH RECURSIVE r(h, e) AS (SELECT hash, esforco FROM blocos WHERE hash = '" + aS[2] + "' UNION ALL " + ;
+            "SELECT b.hash, b.esforco FROM blocos b JOIN r ON b.anterior = r.h) SELECT h AS H FROM r ORDER BY e DESC LIMIT 1")
+        U_XoReconstroi(aR[1]["H"])
+        If !NaCadeia(aS[2])
+            Return "selo_invalido"
+        EndIf
+    EndIf
+    Anota("selo", cTexto)
+    Anota("final", Num(Max(aS[1], U_XoFinal())))
+    TCSqlExec("DELETE FROM config WHERE chave = 'pendente'")
+Return "aceito"
+
+// No que sela: assina o bloco XO_SELA abaixo de cHash, onde outro no diz estar, se for da nossa cadeia.
+User Function XoSelar(cHash, cNome)
+    Local aR := TCSqlQuery("SELECT a.altura AS A, a.hash AS H FROM cadeia c JOIN cadeia a ON a.altura = c.altura - " + Num(XO_SELA) + " WHERE c.hash = '" + cHash + "'")
+    If Len(aR) == 0 .Or. Val(cValToChar(aR[1]["A"])) <= U_XoSelado()[1] .Or. !Empty(Config("pendente"))
+        Return "conhecido"
+    EndIf
+Return U_XoSela(U_XoSeloFaz(Val(cValToChar(aR[1]["A"])), aR[1]["H"], cNome))
+
+Static Function NaCadeia(cHash)
+Return Len(TCSqlQuery("SELECT 1 AS X FROM cadeia WHERE hash = '" + cHash + "'")) > 0
+
+Static Function Config(cChave)
+    Local aR := TCSqlQuery("SELECT valor AS V FROM config WHERE chave = '" + cChave + "'")
+    If Len(aR) == 0
+        Return ""
+    EndIf
+Return aR[1]["V"]
+
+Static Function Anota(cChave, cValor)
+Return TCSqlExec("INSERT INTO config (chave, valor) VALUES ('" + cChave + "', '" + cValor + "') ON CONFLICT(chave) DO UPDATE SET valor = excluded.valor")
+
 // Outro no diz estar no bloco cHash. Se ele e da nossa cadeia, o que esta XO_FINAL abaixo vira final.
 // Exigir outro no evita que um no isolado, minerando sozinho, se tranque no proprio ramo.
 // ponytail: rede partida ao meio por mais de XO_FINAL blocos nao se junta sozinha: num dos lados,
@@ -176,7 +246,7 @@ Return Val(cValToChar(aR[1]["V"]))
 User Function XoFinaliza(cHash)
     Local aR := Nil
     Local cFinal := ""
-    If ValType(cHash) != "C" .Or. !EhHex64(cHash)
+    If ValType(cHash) != "C" .Or. !EhHex64(cHash) .Or. !Empty(Config("pendente"))
         Return
     EndIf
     aR := TCSqlQuery("SELECT altura AS A FROM cadeia WHERE hash = '" + cHash + "'")
@@ -250,6 +320,7 @@ User Function XoReconstroi(cHashTopo, lTudo)
         aAnt := aB
     Next
     Deve("COMMIT")
+    Virada(nComum, U_XoTopo()[1])
     // Txs dos blocos abandonados voltam para a mempool se ainda forem validas.
     For nI := 1 To Len(aAntigos)
         If aScan(aNovos, aAntigos[nI]) == 0
@@ -312,6 +383,7 @@ User Function XoAceitaTx(cTexto)
     Local cErro := ""
     Local nAlt := U_XoTopo()[1] + 1
     Local nPrio := 0
+    Local aTaxa := {}
     Local aR := Nil
     Local nI := Nil
     If !U_XoCharsetOk(cTexto)
@@ -329,9 +401,12 @@ User Function XoAceitaTx(cTexto)
     If Len(TCSqlQuery("SELECT id FROM mempool WHERE id = '" + cId + "'")) > 0
         Return "conhecido"
     EndIf
-    cErro := U_XoValidaTx(aTx, {|cTx, nIdx| U_XoBuscaUtxo(cTx, nIdx) }, nAlt)
+    cErro := U_XoValidaTx(aTx, {|cTx, nIdx| U_XoBuscaUtxo(cTx, nIdx) }, nAlt, aTaxa)
     If !Empty(cErro)
         Return cErro
+    EndIf
+    If U_XoCondAtiva(nAlt) .And. aTaxa[1] < XO_TAXA_MIN * Len(cTexto)
+        Return "taxa_baixa"
     EndIf
     For nI := 1 To Len(aTx[TX_ENT])
         If Len(TCSqlQuery("SELECT id FROM mem_gastos WHERE ref = '" + Ref(aTx[TX_ENT][nI]) + "'")) > 0
@@ -340,6 +415,10 @@ User Function XoAceitaTx(cTexto)
         aR := TCSqlQuery("SELECT valor AS V, altura AS A FROM utxo WHERE txid = '" + aTx[TX_ENT][nI][E_TXID] + "' AND indice = " + Num(aTx[TX_ENT][nI][E_IDX]))
         nPrio += Val(cValToChar(aR[1]["V"])) / Len(cTexto) * (nAlt - Val(cValToChar(aR[1]["A"])))
     Next
+    // Com taxa, quem paga mais por byte passa na frente.
+    If U_XoCondAtiva(nAlt)
+        nPrio := aTaxa[1] / Len(cTexto)
+    EndIf
     // Cheia: sai a de menor prioridade, se a nova valer mais.
     If Val(cValToChar(TCSqlQuery("SELECT COUNT(*) AS N FROM mempool")[1]["N"])) >= XO_MAX_MEMPOOL
         aR := TCSqlQuery("SELECT id AS I, prio AS P FROM mempool ORDER BY prio, rowid DESC LIMIT 1")
@@ -360,7 +439,9 @@ Return "aceito"
 // barra na entrada quem gasta a mesma saida.
 // ponytail: reconfere as assinaturas a cada chamada; guardar o resultado se ficar lenta
 // Passados XO_LIVRE bytes, so entra quem tem XO_PRIO: sem taxa, e a idade das moedas que limita o lixo.
-User Function XoMempool(nMax)
+// Depois que a taxa vale, a ordem e a taxa por byte e o bloco inteiro e de quem paga.
+// aTaxas (opcional) recebe a taxa de cada tx devolvida.
+User Function XoMempool(nMax, aTaxas)
     Local aR := TCSqlQuery("SELECT texto AS T, prio AS P FROM mempool ORDER BY prio DESC, rowid")
     Local nBytes := 0
     Local aTxs := {}
@@ -368,16 +449,29 @@ User Function XoMempool(nMax)
     Local nAlt := U_XoTopo()[1] + 1
     Local nI := Nil
     For nI := 1 To Len(aR)
-        If Len(aTxs) >= nMax .Or. (nBytes + Len(aR[nI]["T"]) > XO_LIVRE .And. Val(cValToChar(aR[nI]["P"])) < XO_PRIO)
+        If Len(aTxs) >= nMax .Or. (!U_XoCondAtiva(nAlt) .And. nBytes + Len(aR[nI]["T"]) > XO_LIVRE .And. Val(cValToChar(aR[nI]["P"])) < XO_PRIO)
             Exit
         EndIf
         aTx := U_XoTxDeTexto(aR[nI]["T"])
-        If aTx != Nil .And. Empty(U_XoValidaTx(aTx, {|cTx, nIdx| U_XoBuscaUtxo(cTx, nIdx) }, nAlt))
+        If aTx != Nil .And. Empty(U_XoValidaTx(aTx, {|cTx, nIdx| U_XoBuscaUtxo(cTx, nIdx) }, nAlt, aTaxas))
             aAdd(aTxs, aTx)
             nBytes += Len(aR[nI]["T"])
         EndIf
     Next
 Return aTxs
+
+// Fatias por byte para entrar no proximo bloco: o minimo ou, com mais de XO_BLOCO_TXS na fila, uma a
+// mais que a ultima que caberia. 0 = a taxa ainda nao vale.
+User Function XoTaxa()
+    Local aR := Nil
+    If !U_XoCondAtiva(U_XoTopo()[1] + 1)
+        Return 0
+    EndIf
+    aR := TCSqlQuery("SELECT prio AS P FROM mempool ORDER BY prio DESC LIMIT 1 OFFSET " + Num(XO_BLOCO_TXS - 1))
+    If Len(aR) == 0
+        Return XO_TAXA_MIN
+    EndIf
+Return Max(XO_TAXA_MIN, Int(Val(cValToChar(aR[1]["P"]))) + 1)
 
 // { { cTxid, nIndice, nValor }, ... } das saidas nao gastas de cEndereco.
 User Function XoUtxosDe(cEndereco)
@@ -475,6 +569,15 @@ Static Function Aplica(aB, nEsforco)
     Deve("INSERT INTO cadeia (altura, hash) VALUES (" + Num(aB[B_ALT]) + ", '" + cHash + "')")
     AplicaTxs(aB)
     Deve("COMMIT")
+    Virada(aB[B_ALT] - 1, aB[B_ALT])
+Return
+
+// A taxa passou a valer entre as duas pontas: a fila de antes, ordenada por idade e sem taxa, reentra
+// pela regra nova.
+Static Function Virada(nDe, nAte)
+    If U_XoCondAtiva(nAte + 1) .And. !U_XoCondAtiva(nDe + 1)
+        RefazMempool()
+    EndIf
 Return
 
 Static Function AplicaTxs(aB)
