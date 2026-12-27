@@ -88,6 +88,8 @@ Reinstalar atualiza os programas e mantém carteira e configuração. Desinstala
 
 - **Enviar** a um ou vários destinos, digitando ou lendo o QR pela câmera ou por uma imagem. Tudo passa por uma tela de
   revisão antes de sair.
+- **Valor alto se divide sozinho.** Quem minera junta muitas moedas de 50, e só cabem 137 em cada transferência (6 850 XOTVS).
+  Acima disso a carteira diz em quantas vai dividir e a taxa total, e só envia depois que você confirmar. Vai até 20 por envio.
 - **Receber** com QR code, que pode já pedir o valor.
 - **Saldo firme separado do total:** é o que tem 6 blocos ou o [selo](#proteção-da-rede).
 - A tela se ajusta a janelas estreitas e ao modo claro ou escuro do sistema.
@@ -261,8 +263,12 @@ XOTVS_ACAO=gerar advplc run carteira.prw                                        
 XOTVS_ACAO=saldo advplc run carteira.prw                                                  # saldo= e confirmado=
 XOTVS_ACAO=enviar XOTVS_DESTINO=<endereco> XOTVS_VALOR=100000000 advplc run carteira.prw   # 1 XOTVS
 XOTVS_ACAO=pagar XOTVS_PAGAMENTOS=<endereco>:<fatias>,<endereco>:<fatias> advplc run carteira.prw
+XOTVS_PARTES=6 XOTVS_ACAO=enviar XOTVS_DESTINO=<endereco> XOTVS_VALOR=<fatias> advplc run carteira.prw   # valor alto
 XOTVS_ACAO=registrar XOTVS_HASH=<sha256> advplc run carteira.prw                          # documento
 ```
+
+Se o valor não couber numa transferência, `enviar` e `pagar` respondem `erro=partes` com a quantidade e a taxa total, e nada sai.
+Repita com `XOTVS_PARTES` igual a essa quantidade para confirmar.
 
 <details>
 <summary><b>Tokens no terminal</b></summary>
@@ -384,7 +390,7 @@ precisa do `makensis`).
 Precisam de `curl` e `python3`; alguns, também do que está indicado na linha.
 
 ```sh
-sh testes/rodar.sh               # unidade: regras, reajuste, cadeia, reorganização, QR (com node)
+sh testes/rodar.sh               # unidade: regras, reajuste, cadeia, reorganização, divisão de envio, QR (com node)
 # segurança
 sh testes/cenario_selo.sh        # atacante com mais mineração contra pagamento selado; chave do selo vazada e trocada
 sh testes/cenario_diferencial.sh # o nó e um validador em Python dão o mesmo veredito a milhares de blocos sorteados
@@ -407,6 +413,7 @@ sh testes/cenario_torneira.sh    # torneira: limites por endereço, conexão e d
 sh testes/cenario_cruzado.sh     # quatro carteiras usam tudo umas com as outras, com saldos exatos
 sh testes/cenario_carteira.sh    # carteira de terminal e seus erros
 sh testes/cenario_carteira_web.sh  # carteira no navegador: sessão, origem, enviar, criar
+sh testes/cenario_muitas_moedas.sh  # valor alto dividido em várias transferências, depois de confirmar
 sh testes/cenario_condicao.sh    # contratos, inclusive com tokens
 sh testes/cenario_tokens.sh      # tokens: emitir, transferir, queimar, nó sem tokens
 sh testes/cenario_servicos.sh    # transação, histórico, vários destinos, documentos

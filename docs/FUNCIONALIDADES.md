@@ -1,6 +1,6 @@
 # O que dá para fazer com a rede XOTVS
 
-Nó 2.3.1 e carteira 2.3.2, dezembro de 2026. A rede é pequena e não teve auditoria externa: use com gente conhecida e
+Nó 2.3.6 e carteira 2.3.7, dezembro de 2026. A rede é pequena e não teve auditoria externa: use com gente conhecida e
 valores pequenos.
 
 ## Já funciona
@@ -9,6 +9,7 @@ valores pequenos.
 |---|---|---|
 | Pagar e receber, com QR code que já traz o valor | cobrar no balcão, dividir a conta do churrasco | carteira no navegador |
 | Pagar até 100 pessoas numa transação | prêmios, rateio, ajuda de custo de um grupo | carteira no navegador |
+| Enviar valor alto | quem minera junta moedas de 50: a carteira divide sozinha em até 20 transferências, depois que você confirma (carteira 2.3.7) | carteira |
 | Registrar documento | provar que contrato, laudo, projeto ou foto já existia numa data; o arquivo não sai do computador | carteira; conferência no explorador |
 | Criar token | vale-compra, ponto de fidelidade, ingresso, rifa, cota de grupo | carteira no navegador |
 | Transferir e queimar token | entregar o vale; queimar quando for usado, para não valer duas vezes | carteira no navegador |

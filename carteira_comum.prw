@@ -5,6 +5,9 @@
 #include "tokens_formato.prw"
 
 #define XO_MAX_DESTINOS 100
+#define XO_MAX_TX       1000000  // bytes de uma tx que o no aceita (XO_MAX_CAND em xotvs.prw)
+#define XO_MAX_PARTES   20       // txs num envio dividido: cada uma cheia ocupa um bloco
+#define XO_ESPERA_USO   60       // blocos que uma saida gasta fica reservada
 
 // { {txid, indice, valor, altura}, ... } de cEnd segundo o no, ou Nil se o no nao respondeu.
 User Function XoCartUtxos(cNo, cEnd)
@@ -78,18 +81,18 @@ Return nS
 
 // Paga cValor fatias (texto so de digitos) de cNome para cDestino pelo no cNo.
 // Devolve { "", txid } ou { codigo_de_erro, "" }.
-User Function XoCartEnvia(cNo, cNome, cDestino, cValor)
+User Function XoCartEnvia(cNo, cNome, cDestino, cValor, cPartes)
     If !DestinoOk(cDestino)
         Return { "destino_invalido", "" }
     EndIf
     If ValType(cValor) != "C" .Or. !EhNum(cValor) .Or. Val(cValor) <= 0
         Return { "valor_invalido", "" }
     EndIf
-Return U_XoCartManda(cNo, cNome, { { Val(cValor), cDestino } })
+Return U_XoCartManda(cNo, cNome, { { Val(cValor), cDestino } }, Partes(cPartes))
 
 // Paga varios destinos numa transacao so. cPagamentos: "endereco:fatias,endereco:fatias" (ate
 // XO_MAX_DESTINOS). Uma linha invalida recusa tudo. Mesmo retorno de XoCartEnvia.
-User Function XoCartPaga(cNo, cNome, cPagamentos)
+User Function XoCartPaga(cNo, cNome, cPagamentos, cPartes)
     Local aFixas := {}
     Local aL := Nil
     Local aP := Nil
@@ -119,7 +122,14 @@ User Function XoCartPaga(cNo, cNome, cPagamentos)
     If nTotal > 999999999999999
         Return { "valor_invalido", "" }
     EndIf
-Return U_XoCartManda(cNo, cNome, aFixas)
+Return U_XoCartManda(cNo, cNome, aFixas, Partes(cPartes))
+
+// Quantas txs o dono aceitou; 0 = ainda nao perguntado.
+Static Function Partes(cPartes)
+    If ValType(cPartes) != "C" .Or. !EhNum(cPartes) .Or. Len(cPartes) > 3
+        Return 0
+    EndIf
+Return Val(cPartes)
 
 // Registro de documento (DOCUMENTOS.md): o mais antigo pagamento a cHash, o SHA-256 do arquivo.
 // { "", { cTxid, nAltura, cTimestamp, nConfirmacoes } }, { "", Nil } sem registro, ou { erro, Nil }.
@@ -164,19 +174,87 @@ Return { "", { aU[nMin][1], aU[nMin][4], aB[3], oSt["altura"] - aU[nMin][4] + 1 
 User Function XoCartMaiores(aU)
 Return aSort(aU, , , {|x, y| x[3] > y[3] })
 
-// Monta, assina e envia uma tx de cNome com as saidas aFixas ({ {nValor, cEndereco}, ... }),
-// nessa ordem, e o troco no fim. Mesmo retorno de XoCartEnvia, mais a taxa paga.
-User Function XoCartManda(cNo, cNome, aFixas)
-    Local aR := Nil
-    Local nTaxa := 0
-    Local nTam := (Len(aFixas) + 2) * XO_TAM_SAI
+// Divide os pagamentos aFixas nas txs necessarias, com as saidas aU da maior para a menor: cada tx leva
+// ate 1 MB, que e o que o no aceita, e paga no maximo o teto de taxa. Nenhuma saida entra em duas.
+// { { aEntradas, aSaidas, taxa, valor pago, valor que caberia }, ... }, ou Nil se o saldo nao alcanca.
+User Function XoCartReparte(aU, aFixas, nTaxa, cTroco)
+    Local aPartes := {}
+    Local nCusta := nTaxa * XO_TAM_ENT
+    Local nResto := 0
+    Local nFalta := aFixas[1][S_VALOR]
+    Local nF := 1
+    Local nU := 1
+    Local nTam := 0
+    Local nMax := 0
+    Local aEnt := Nil
+    Local aSai := Nil
+    Local nPode := 0
+    Local nPaga := 0
+    Local nUsa := 0
+    Local nV := 0
+    Local nI := Nil
+    For nI := 1 To Len(aFixas)
+        nResto += aFixas[nI][S_VALOR]
+    Next
+    While nResto > 0
+        nTam := (Len(aFixas) - nF + 3) * XO_TAM_SAI
+        nMax := Int((XO_MAX_TX - nTam) / XO_TAM_ENT)
+        If nTaxa > 0
+            nMax := Min(nMax, Int((XO_TAXA_MAX - nTaxa * nTam) / nCusta))
+        EndIf
+        aEnt := {}
+        nPode := 0 - nTaxa * nTam
+        While nU <= Len(aU) .And. Len(aEnt) < nMax .And. nPode < nResto
+            // Saida que nao paga a propria entrada so encareceria a tx.
+            If aU[nU][3] > nCusta
+                aAdd(aEnt, { aU[nU][1], aU[nU][2], "", "" })
+                nPode += aU[nU][3] - nCusta
+            EndIf
+            nU++
+        EndDo
+        If nPode <= 0 .Or. (nPode < nResto .And. Len(aEnt) < nMax)
+            Return Nil
+        EndIf
+        nPaga := Min(nPode, nResto)
+        nResto -= nPaga
+        nUsa := nPaga
+        aSai := {}
+        While nUsa > 0
+            nV := Min(nUsa, nFalta)
+            aAdd(aSai, { nV, aFixas[nF][S_END] })
+            nUsa -= nV
+            nFalta -= nV
+            If nFalta == 0 .And. nF < Len(aFixas)
+                nF++
+                nFalta := aFixas[nF][S_VALOR]
+            EndIf
+        EndDo
+        If nPode > nPaga
+            aAdd(aSai, { nPode - nPaga, cTroco })
+        EndIf
+        aAdd(aPartes, { aEnt, aSai, nTaxa * (Len(aEnt) * XO_TAM_ENT + nTam), nPaga, nPode })
+    EndDo
+Return aPartes
+
+// Monta, assina e envia as saidas aFixas ({ {nValor, cEndereco}, ... }) de cNome, nessa ordem, com o
+// troco no fim. nAceita = quantas txs o dono aceitou; Nil = so pode ser uma (tokens, documentos).
+//   { "", txids separados por virgula, taxa total, quantas }
+//   { "partes", "", taxa total, quantas }     precisa de mais txs que as aceitas; nada foi enviado
+//   { "tamanho", "", o maior valor que cabe }  nada foi enviado
+//   { "parcial", txids, valor enviado, quantas sairam, erro da que falhou, quantas eram }
+User Function XoCartManda(cNo, cNome, aFixas, nAceita)
     Local cEnd := U_XoEndereco(U_XoChavePub(cNome))
     Local aU := Nil
+    Local aLivres := {}
+    Local oUsadas := Nil
     Local aP := Nil
-    Local aSai := {}
+    Local aR := Nil
     Local oSt := Nil
-    Local cRede := ""
-    Local nTotal := 0
+    Local cIds := ""
+    Local nTaxa := 0
+    Local nPago := 0
+    Local nCabe := 0
+    Local nTeto := 1
     Local nI := Nil
     If Empty(U_XoChavePub(cNome))
         Return { "chave", "" }
@@ -186,27 +264,87 @@ User Function XoCartManda(cNo, cNome, aFixas)
     If oSt == Nil .Or. ValType(oSt["rede"]) != "C" .Or. Empty(oSt["rede"])
         Return { "no_indisponivel", "" }
     EndIf
-    cRede := oSt["rede"]
     aU := U_XoCartUtxos(cNo, cEnd)
     If aU == Nil
         Return { "no_indisponivel", "" }
     EndIf
-    For nI := 1 To Len(aFixas)
-        nTotal += aFixas[nI][S_VALOR]
-        aAdd(aSai, aFixas[nI])
+    oUsadas := Usadas(cEnd, oSt["altura"])
+    For nI := 1 To Len(aU)
+        If !oUsadas:HasProperty(aU[nI][1] + ":" + Num(aU[nI][2]))
+            aAdd(aLivres, aU[nI])
+        EndIf
     Next
-    nTaxa := U_XoCartTaxa(oSt)
-    aP := U_XoPagamento(U_XoCartMaiores(aU), {}, aFixas[1][S_END], nTotal, cEnd, nTaxa, nTam)
+    aP := U_XoCartReparte(U_XoCartMaiores(aLivres), aFixas, U_XoCartTaxa(oSt), cEnd)
     If aP == Nil
+        If Len(aLivres) < Len(aU)
+            Return { "duplo", "" }
+        EndIf
         Return { "saldo_insuficiente", "" }
     EndIf
-    // XoPagamento devolve o total numa saida so e, se houver, o troco na segunda.
-    If Len(aP[2]) > 1
-        aAdd(aSai, aP[2][2])
+    If nAceita != Nil
+        nTeto := XO_MAX_PARTES
     EndIf
-    aR := U_XoCartPosta(cNo, U_XoAssina({ aP[1], aSai, 0 }, cNome, cRede), cRede)
-    aAdd(aR, nTaxa * (Len(aP[1]) * XO_TAM_ENT + nTam))
-Return aR
+    If Len(aP) > nTeto
+        For nI := 1 To nTeto
+            nCabe += aP[nI][5]
+        Next
+        Return { "tamanho", "", nCabe }
+    EndIf
+    For nI := 1 To Len(aP)
+        nTaxa += aP[nI][3]
+    Next
+    If Len(aP) > 1 .And. nAceita < Len(aP)
+        Return { "partes", "", nTaxa, Len(aP) }
+    EndIf
+    // Assina tudo antes de enviar: falha de chave nao deixa o pagamento pela metade.
+    For nI := 1 To Len(aP)
+        aAdd(aP[nI], U_XoAssina({ aP[nI][1], aP[nI][2], 0 }, cNome, oSt["rede"]))
+    Next
+    For nI := 1 To Len(aP)
+        aR := U_XoCartPosta(cNo, aP[nI][6], oSt["rede"])
+        If !Empty(aR[1])
+            If nI == 1
+                Return aR
+            EndIf
+            Return { "parcial", cIds, nPago, nI - 1, aR[1], Len(aP) }
+        EndIf
+        Usou(cEnd, aP[nI][1], oSt["altura"])
+        nPago += aP[nI][4]
+        If nI > 1
+            cIds += ","
+        EndIf
+        cIds += aR[2]
+    Next
+Return { "", cIds, nTaxa, Len(aP) }
+
+// Saidas ja gastas por esta carteira e ainda sem bloco: o no continua listando-as em /utxos, e gasta-las
+// de novo faria o envio seguinte sumir depois de aceito. So na memoria deste processo; vencem em
+// XO_ESPERA_USO blocos, para uma tx perdida nao prender moeda.
+// ponytail: a carteira de terminal e um processo por envio, entao la continua valendo esperar o bloco.
+Static Function Usadas(cEnd, nAltura)
+    Local oU := JsonObject():New()
+    Local oVale := JsonObject():New()
+    Local aN := Nil
+    Local nI := Nil
+    If !Empty(GetGlbValue("XO_USADAS" + cEnd))
+        oU:FromJson(GetGlbValue("XO_USADAS" + cEnd))
+    EndIf
+    aN := oU:GetNames()
+    For nI := 1 To Len(aN)
+        If oU[aN[nI]] + XO_ESPERA_USO > nAltura
+            oVale[aN[nI]] := oU[aN[nI]]
+        EndIf
+    Next
+Return oVale
+
+Static Function Usou(cEnd, aEnt, nAltura)
+    Local oU := Usadas(cEnd, nAltura)
+    Local nI := Nil
+    For nI := 1 To Len(aEnt)
+        oU[aEnt[nI][1] + ":" + Num(aEnt[nI][2])] := nAltura
+    Next
+    PutGlbValue("XO_USADAS" + cEnd, oU:ToJson())
+Return
 
 // Entrega a tx assinada ao no: { codigo_de_erro, txid }.
 User Function XoCartPosta(cNo, aTx, cRede)

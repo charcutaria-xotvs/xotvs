@@ -170,6 +170,7 @@
         <div class="resumo">
           <p>Enviar <b id="r-valor"></b> no total? Uma transferência não pode ser desfeita.</p>
           <ul class="lista" id="r-lista"></ul>
+          <p id="r-partes" hidden></p>
         </div>
         <div class="linha">
           <button id="b-confirmar">Confirmar envio</button>
@@ -549,6 +550,8 @@ $("f-enviar").onsubmit = ev => {
   pendente = { pagamentos: itens.map(i => i.destino + ":" + i.valor).join(",") };
   $("r-valor").textContent = emXotvs(total);
   $("r-lista").replaceChildren(...itens.map(i => el("li", emXotvs(i.valor) + " → " + i.destino, "hex")));
+  $("r-partes").hidden = true;
+  $("b-confirmar").textContent = "Confirmar envio";
   $("f-enviar").hidden = true;
   $("revisao").hidden = false;
   aviso("", true);
@@ -559,12 +562,28 @@ $("b-confirmar").onclick = async () => {
   aviso("Assinando e enviando…", true);
   const r = await api("POST", "/api/pagar", pendente);
   $("b-confirmar").disabled = false;
+  if (r.erro === "partes") {
+    pendente.partes = String(r.partes);
+    $("r-partes").textContent = "Este valor junta moedas demais para uma transferência só. A carteira divide em " + r.partes +
+      ", que entram uma por bloco, em cerca de " + r.partes + " minutos." + (r.taxa ? " Taxa total: " + emXotvs(r.taxa) + "." : "");
+    $("r-partes").hidden = false;
+    $("b-confirmar").textContent = "Enviar em " + r.partes + " transferências";
+    aviso("Nada foi enviado ainda. Confira a divisão e confirme.", true);
+    return;
+  }
   $("revisao").hidden = true; $("f-enviar").hidden = false;
   if (r.ok) {
-    aviso("Enviado. Transação " + r.txid.slice(0, 16) + "… entra no próximo bloco.", true);
+    aviso(r.partes > 1 ? "Enviado em " + r.partes + " transferências. Elas entram uma por bloco, em cerca de " + r.partes + " minutos."
+      : "Enviado. Transação " + r.txid.slice(0, 16) + "… entra no próximo bloco.", true);
     limpaLinhas();
     atualiza();
-  } else aviso(erros[r.erro] || "Erro: " + r.erro);
+  } else if (r.erro === "parcial") {
+    aviso("Saíram só " + r.enviadas + " de " + r.partes + " transferências, somando " + emXotvs(r.valor) + ". Motivo: " +
+      (erros[r.motivo] || r.motivo) + " Espere alguns blocos e confira o saldo antes de enviar o que falta.");
+    limpaLinhas();
+    atualiza();
+  } else if (r.cabe) aviso("Este valor junta moedas demais numa transferência só. Agora cabem até " + emXotvs(r.cabe) + " por vez, já divididos. Envie esse valor, espere entrar nos blocos e envie o resto. Nada foi enviado.");
+  else aviso(erros[r.erro] || "Erro: " + r.erro);
 };
 
 $("b-torneira").onclick = async () => {

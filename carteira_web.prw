@@ -104,13 +104,14 @@ User Function XoWGerar(oParam)
     jRet["endereco"] := U_XoEndereco(U_XoChavePub(cNome))
 Return jRet
 
-// Varios destinos numa transacao: "pagamentos" = "endereco:fatias,...".
+// Varios destinos: "pagamentos" = "endereco:fatias,...". Se nao couber numa transacao, responde
+// "partes" com quantas seriam; o envio so sai quando o pedido volta com esse numero em "partes".
 @Post("/api/pagar")
 User Function XoWPagar(oParam)
     If !Autorizado()
         Return Negado()
     EndIf
-Return Enviado(U_XoCartPaga(GetEnv("XOTVS_NO"), Chave(), oParam["PAGAMENTOS"]))
+Return Enviado(U_XoCartPaga(GetEnv("XOTVS_NO"), Chave(), oParam["PAGAMENTOS"], oParam["PARTES"]))
 
 // Registro do SHA-256 de um arquivo; o arquivo em si nunca chega aqui.
 @Get("/api/documento")
@@ -392,10 +393,25 @@ Return GetEnv("XOTVS_CARTEIRA")
 Static Function Enviado(aR)
     Local jRet := JsonObject():New()
     If !Empty(aR[1])
-        Return Erro(aR[1])
+        jRet := Erro(aR[1])
+        If aR[1] == "tamanho" .And. Len(aR) > 2
+            jRet["cabe"] := aR[3]
+        ElseIf aR[1] == "partes"
+            jRet["taxa"] := aR[3]
+            jRet["partes"] := aR[4]
+        ElseIf aR[1] == "parcial"
+            jRet["valor"] := aR[3]
+            jRet["enviadas"] := aR[4]
+            jRet["motivo"] := aR[5]
+            jRet["partes"] := aR[6]
+        EndIf
+        Return jRet
     EndIf
     jRet["ok"] := .T.
     jRet["txid"] := aR[2]
+    If Len(aR) > 3
+        jRet["partes"] := aR[4]
+    EndIf
 Return jRet
 
 Static Function Js(cArq)

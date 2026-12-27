@@ -7,6 +7,8 @@
 //   XOTVS_DESTINO   endereco de destino (enviar, transferir)
 //   XOTVS_VALOR     valor em fatias, 1 XOTVS = 100000000 (enviar, propor; propor aceita "tudo")
 //   XOTVS_PAGAMENTOS  <endereco>:<fatias>,<endereco>:<fatias>,... ate 100 (pagar)
+//   XOTVS_PARTES    quantas transferencias aceitar, se o valor nao couber numa so: sem ela, o erro
+//                   "partes" diz quantas seriam e nada sai (enviar, pagar)
 //   XOTVS_HASH      SHA-256 do arquivo, 64 hex minusculos (documento: confere; registrar: grava)
 // Tokens (TOKENS.md):
 //   XOTVS_ID_TOKEN    id do token, 36 hex (transferir, queimar)
@@ -114,13 +116,23 @@ User Function Carteira()
     ElseIf cAcao == "queimar"
         aR := U_XoCartToken(cNo, cNome, XO_TOK_QUEIMAR, GetEnv("XOTVS_QUANTIDADE"), GetEnv("XOTVS_ID_TOKEN"), "")
     ElseIf cAcao == "pagar"
-        aR := U_XoCartPaga(cNo, cNome, GetEnv("XOTVS_PAGAMENTOS"))
+        aR := U_XoCartPaga(cNo, cNome, GetEnv("XOTVS_PAGAMENTOS"), GetEnv("XOTVS_PARTES"))
     ElseIf cAcao == "registrar"
         aR := U_XoCartEnvia(cNo, cNome, GetEnv("XOTVS_HASH"), "1")
     Else
-        aR := U_XoCartEnvia(cNo, cNome, GetEnv("XOTVS_DESTINO"), GetEnv("XOTVS_VALOR"))
+        aR := U_XoCartEnvia(cNo, cNome, GetEnv("XOTVS_DESTINO"), GetEnv("XOTVS_VALOR"), GetEnv("XOTVS_PARTES"))
     EndIf
     If !Empty(aR[1])
+        If aR[1] == "tamanho" .And. Len(aR) > 2
+            ConOut("cabe=" + Num(aR[3]))
+        ElseIf aR[1] == "partes"
+            ConOut("partes=" + Num(aR[4]))
+            ConOut("taxa=" + Num(aR[3]))
+        ElseIf aR[1] == "parcial"
+            ConOut("enviado=" + aR[2])
+            ConOut("valor_enviado=" + Num(aR[3]))
+            ConOut("motivo=" + aR[5])
+        EndIf
         Erro(aR[1])
     EndIf
     ConOut("enviado=" + aR[2])
